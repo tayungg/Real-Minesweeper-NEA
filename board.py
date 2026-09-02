@@ -1,158 +1,124 @@
 import random
 
-#CELL CLASS = each cell in board
-class Cell: #Cell class, characteristics + functions 
+
+class Cell:
+    """A single board cell and its Minesweeper state."""
+
     def __init__(self, x, y):
         self.x = int(x)
         self.y = int(y)
-        self.Number = 0
+        self.number = 0
         self.mine = False
-        self.Revealed = False
+        self.revealed = False
         self.flagged = False
 
-    #Checks and assigns the number of adjacent mines to the tile, unless its a mine.
-    def analyse(self, Board): 
-        if self.mine == True: 
-            return
+    # Keep the original attribute names available to existing callers.
+    @property
+    def Number(self):
+        return self.number
 
-        board = Board.board
-        x, y = self.x, self.y
-        self.Number = 0
+    @Number.setter
+    def Number(self, value):
+        self.number = value
 
-        # goes through each adjacent cell
-        for dy in (-1,0,1):
-            for dx in (-1,0,1):
-                if dx == 0 and dy ==0:
-                    continue
-                nx = x + dx
-                ny = y + dy
-                
-                if 0 <= nx < Board.width and 0 <= ny < Board.height:
-                    if board[ny][nx].mine == True:
-                        self.Number += 1
+    @property
+    def Mine(self):
+        return self.mine
+
+    @Mine.setter
+    def Mine(self, value):
+        self.mine = value
+
+    @property
+    def Revealed(self):
+        return self.revealed
+
+    @Revealed.setter
+    def Revealed(self, value):
+        self.revealed = value
+
+    def analyse(self, board):
+        self.number = sum(
+            board.board[ny][nx].mine
+            for nx, ny in board.neighbours(self.x, self.y)
+        )
 
 
-#BOARD CLASS
-class Board: #Class for board, characteristics + functions
-    def __init__(self, x, y, MineCount):
-        if MineCount < 0 or MineCount > x * y:
+class Board:
+    """Minesweeper board state and rules, with no user-interface dependencies."""
+
+    def __init__(self, width, height, mine_count):
+        if width <= 0 or height <= 0:
+            raise ValueError("Board dimensions must be positive")
+        if mine_count < 0 or mine_count > width * height:
             raise ValueError("Invalid number of mines")
 
-        self.width = x
-        self.height = y
-        self.MineCount = MineCount
-        self.board = []
-        self.mines = set()
-        self.board_offsetx = 200
-        self.board_offsety = 200
-        self.cell_size = 32
-
-        #preloads images
-        self.images = {
-            "blank": pygame.image.load("assets/blank.png"),
-            "flag": pygame.image.load("assets/flag.png"),
-            "mine_end": pygame.image.load("assets/mine_end.png"),
-            }
-
-        for number in range(9):
-            self.images[number] = pygame.image.load(f"assets/{number}.png")
-
-        for key in self.images:
-            self.images[key] = pygame.transform.scale(self.images[key], (self.cell_size, self.cell_size))
-
-
-    #Generates a board, by width then height, randomly places mines, and analyses
-    def generate_board(self):
+        self.width = width
+        self.height = height
+        self.MineCount = mine_count
         self.board = []
         self.mines = set()
 
-        for y in range(0, self.height):
-            self.board.append([]) #creats rows 
-            for x in range(0, self.width):
-                cell = Cell(x, y) #creates a cell
-                self.board[y].append(cell)
-
-        while len(self.mines) < self.MineCount:
-            x, y = random.randint(0, self.width-1), random.randint(0, self.height-1)
-            self.mines.add((x, y))
-            self.board[y][x].mine = True
-
-        for ROW in self.board: #checks for number of mines around a thing
-            for cell in ROW:
-                cell.analyse(self)
-            
-
-    #Creates 2D array of board and displays
-    def show_board(self, state):
-        Layout = []
-        temp = []
-        for n in range(self.width+1):
-            temp.append(str(n))
-        for y in range(self.height):
-            Layout.append([])
-            current = Layout[y]
-            row = self.board[y]
-
-            for x in range(self.width):
-                cell = row[x]
-
-                if cell.flagged == True:
-                    current.append("F")
-                elif cell.Revealed == False:
-                    current.append(".")
-                    #current.append(str(cell.Number))
-                elif cell.Revealed == True:
-                    if cell.mine:
-                        current.append("M")
-                    else:
-                        current.append(str(cell.Number))
-                
-        for i in Layout:
-            row = " ".join(i)
-            print(row)
-
-    #Reveals a cell and recursively reveals adjacent cells if the tile is 0
-    def Reveal(self, x, y):
-        cell = self.board[y][x]
-        if cell.Revealed or cell.flagged:
-            return
-        cell.Revealed = True
-        if cell.Number != 0 or cell.mine:
-            return
-        for dy in (-1,0,1): #iterates through neighbouring cells
-            for dx in (-1,0,1):
+    def neighbours(self, x, y):
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
                 if dx == 0 and dy == 0:
                     continue
-                nx = x + dx
-                ny = y + dy
-                if 0 <= nx < self.width and 0 <= ny < self.height: #if the neighbouring cell is in the board, reveals then recursively does the other ones
-                    self.Reveal(nx, ny)
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < self.width and 0 <= ny < self.height:
+                    yield nx, ny
 
+    def generate_board(self):
+        self.board = [
+            [Cell(x, y) for x in range(self.width)]
+            for y in range(self.height)
+        ]
+        self.mines = set(
+            random.sample(
+                [(x, y) for y in range(self.height) for x in range(self.width)],
+                self.MineCount,
+            )
+        )
+        for x, y in self.mines:
+            self.board[y][x].mine = True
 
-    def display_board(self, screen, hovered_cell):
-        for i in range(len(self.board)):
-            for cell in self.board[i]:
-                if cell.Revealed:
-                    if cell.mine:
-                        img = self.images["mine_end"]
-                    else:
-                        img = self.images[cell.Number]
-                elif cell.flagged:
-                    img = self.images["flag"]
-                elif cell == hovered_cell:
-                    img = self.images[0]
-                else:
-                    img = self.images["blank"]
+        for row in self.board:
+            for cell in row:
+                cell.analyse(self)
 
-                screen.blit(img, ((self.board_offsetx + cell.x * (self.cell_size)), (self.board_offsety + (cell.y * self.cell_size))))
-
-
-
-    def get_cell(self, pos):
-        x = (pos[0] - self.board_offsetx) // self.cell_size
-        y = (pos[1] - self.board_offsety) // self.cell_size
-
+    def cell_at(self, x, y):
         if 0 <= x < self.width and 0 <= y < self.height:
             return self.board[y][x]
-
         return None
+
+    def reveal(self, x, y):
+        cell = self.cell_at(x, y)
+        if cell is None or cell.revealed or cell.flagged:
+            return None
+
+        cell.revealed = True
+        if cell.number == 0 and not cell.mine:
+            for nx, ny in self.neighbours(x, y):
+                self.reveal(nx, ny)
+        return cell
+
+    def Reveal(self, x, y):
+        """Compatibility wrapper for the original public method name."""
+        return self.reveal(x, y)
+
+    def toggle_flag(self, x, y):
+        cell = self.cell_at(x, y)
+        if cell is None or cell.revealed:
+            return False
+        cell.flagged = not cell.flagged
+        return cell.flagged
+
+    def show_board(self, state=None):
+        """Print a text representation, useful for debugging and the CLI."""
+        for row in self.board:
+            print(" ".join(
+                "F" if cell.flagged else
+                "." if not cell.revealed else
+                "M" if cell.mine else str(cell.number)
+                for cell in row
+            ))
