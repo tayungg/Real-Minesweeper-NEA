@@ -1,5 +1,10 @@
 import random
+from enum import Enum, auto
 
+class BoardState(Enum):
+    PLAYING = auto()
+    WON = auto()
+    LOST = auto()
 
 class Cell:
     # minesweeper cell/tile. dependencies = board class
@@ -11,31 +16,6 @@ class Cell:
         self.mine = False
         self.revealed = False
         self.flagged = False
-
-    # Keep the original attribute names available to existing callers.
-    @property
-    def Number(self):
-        return self.number
-
-    @Number.setter
-    def Number(self, value):
-        self.number = value
-
-    @property
-    def Mine(self):
-        return self.mine
-
-    @Mine.setter
-    def Mine(self, value):
-        self.mine = value
-
-    @property
-    def Revealed(self):
-        return self.revealed
-
-    @Revealed.setter
-    def Revealed(self, value):
-        self.revealed = value
 
     def analyse(self, board): #assigns number of adjacent mines to the cell
         self.number = sum(
@@ -53,17 +33,22 @@ class Board:
         if mine_count < 0 or mine_count > width * height:
             raise ValueError("Invalid number of mines")
 
+
         self.width = width
         self.height = height
+        self.state = BoardState.PLAYING
         self.MineCount = mine_count
         self.board = []
         self.mines = set()
         self.firstClick = True
+        self.mines_remaining = mine_count
 
     def reset(self):
+        self.state = BoardState.PLAYING
         self.board = []
         self.mines = set()
         self.firstClick = True
+        self.mines_remaining = self.MineCount
         self.generate_board()
 
 
@@ -111,6 +96,25 @@ class Board:
                 self.reveal(nx, ny)
         return cell
 
+    def reveal_check(self, x, y): #runs reveal and checks if game is won or lost after action
+        hit = self.reveal(x,y)
+        if hit is not None and hit.mine:
+            self.reveal_mines()
+            self.state = BoardState.LOST
+        elif self.is_won():
+            self.state = BoardState.WON
+        return hit
+
+    def remaining_mines(self): #returns number of mines remaining to be flagged
+        flagged_count = 0
+        for row in self.board:
+            for cell in row:
+                if cell.flagged:
+                    flagged_count += 1
+        self.mines_remaining = self.MineCount - flagged_count
+        return self.mines_remaining
+        
+
 
     def toggle_flag(self, x, y): 
         cell = self.cell_at(x, y)
@@ -120,16 +124,15 @@ class Board:
         return cell.flagged
 
 
-    def show_board(self):
-        #prints text representation of board
-        for row in self.board:
-            print(" ".join(
-                "F" if cell.flagged else
-                "." if not cell.revealed else
-                "M" if cell.mine else str(cell.number)
-                for cell in row
-            ))
-
+    # def show_board(self):
+    #     #prints text representation of board
+    #     for row in self.board:
+    #         print(" ".join(
+    #             "F" if cell.flagged else
+    #             "." if not cell.revealed else
+    #             "M" if cell.mine else str(cell.number)
+    #             for cell in row
+    #         ))
 
     def is_won(self): #returns true if all safe cells revealed
         for row in self.board:  
@@ -150,5 +153,25 @@ class Board:
         if self.firstClick:
             while self.board[y][x].mine:
                 self.generate_board()
-            self.reveal(x, y)
+            self.reveal_check(x, y)
         self.firstClick = False
+
+
+    def chord(self, x, y):
+        cell = self.cell_at(x, y)
+        if cell is None or not cell.revealed or cell.number == 0:
+            return
+
+        flagged_count = 0
+        for nx, ny in self.neighbours(x, y):
+            if self.cell_at(nx, ny).flagged:
+                flagged_count += 1
+
+        if flagged_count == cell.number: #reveals all surrounding cells if no. flagged = number of mines around cell
+            for nx, ny in self.neighbours(x, y):
+                neighbour_cell = self.cell_at(nx, ny)
+                if not neighbour_cell.revealed and not neighbour_cell.flagged:
+                    self.reveal_check(nx, ny)
+
+
+

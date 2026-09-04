@@ -11,7 +11,7 @@ class GameState(Enum): #states of the game
     WON = auto()
 
 class Game:
-    """Pygame presentation and input controller for a Minesweeper board."""
+    #pygame window 
 
     def __init__(
         self,
