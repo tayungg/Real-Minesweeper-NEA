@@ -3,6 +3,7 @@ from pathlib import Path
 import pygame
 
 from board import Board, BoardState
+from csp_solver import find_move, make_move
 from screens.base_screen import Screen
 from config import PRESETS, GAMEMODES
 
@@ -10,7 +11,7 @@ from config import PRESETS, GAMEMODES
 class GameScreen(Screen):
     """Pygame presentation and input controller for a Minesweeper board."""
 
-    def __init__(self, app, preset="Beginner", mode="Classic", cell_size=32):
+    def __init__(self, app, preset="Beginner", mode="Classic", cell_size=30):
         super().__init__(app)
         self.cell_size = cell_size
         self.preset = preset
@@ -18,12 +19,16 @@ class GameScreen(Screen):
 
         self.preset_tabs = self.make_tabs(list(PRESETS), y=20)
         self.mode_tabs = self.make_tabs(list(GAMEMODES), y=60)
+        self.step_button = pygame.Rect(20, 100, 140, 40)
+        self.solve_button = pygame.Rect(180, 100, 140, 40)
 
         self.font = pygame.font.Font(None, 28)
         self.banner_font = pygame.font.Font(None, 48)
         self.hovered_cell = []
         self.images = self.load_images()
+        self.last_action = None
         self.new_game()
+
 
     def make_tabs(self, labels, y):
         tabs = {}
@@ -60,14 +65,16 @@ class GameScreen(Screen):
 
         board_rect = pygame.Rect(0, 0, width * self.cell_size, height * self.cell_size)
         board_rect.centerx = self.app.screen.get_rect().centerx
-        board_rect.top = 110
+        board_rect.top = 170
         self.board_offset = board_rect.topleft
         self.hovered_cell = []
+
 
     def cell_from_position(self, position):
         x = (position[0] - self.board_offset[0]) // self.cell_size
         y = (position[1] - self.board_offset[1]) // self.cell_size
         return self.board.cell_at(x, y)
+
 
     def handle_event(self, event):
         if event.type != pygame.MOUSEBUTTONUP:
@@ -90,6 +97,14 @@ class GameScreen(Screen):
 
         if self.board.state == BoardState.PLAYING:
             if left_click is not None:
+                if self.step_button.collidepoint(event.pos): 
+                    move = find_move(self.board)
+                    self.last_action = make_move(self.board, move)
+                if self.solve_button.collidepoint(event.pos):
+                    while self.board.state == BoardState.PLAYING:
+                        move = find_move(self.board)
+                        self.last_action =make_move(self.board, move)
+
                 cell = self.cell_from_position(left_click)
                 if cell is not None:
                     if self.board.firstClick:
@@ -107,6 +122,7 @@ class GameScreen(Screen):
             if left_click is not None:
                 self.new_game()
 
+
     def update(self):
         self.hovered_cell = []
         if pygame.mouse.get_pressed()[0]:
@@ -120,10 +136,29 @@ class GameScreen(Screen):
                     if neighbour_cell is not None and not neighbour_cell.revealed and not neighbour_cell.flagged:
                         self.hovered_cell.append(neighbour_cell)
 
+
     def draw(self, surface):
         self.draw_tabs(surface, self.preset_tabs, self.preset)
         self.draw_tabs(surface, self.mode_tabs, self.mode)
+
+        pygame.draw.rect(surface, "grey30", self.step_button) #step button
+        text = self.font.render("Step", True, "white")
+        surface.blit(text, text.get_rect(center=self.step_button.center))
+
+        pygame.draw.rect(surface, "grey30", self.solve_button) #solve button
+        text = self.font.render("Solve", True, "white")
+        surface.blit(text, text.get_rect(center=self.solve_button.center))
+
+        if self.last_action is not None:
+            text = self.font.render(self.last_action, True, "black")
+            text_rect = text.get_rect(bottomleft=(20, surface.get_height() - 20))
+            surface.blit(text, text_rect)
+
         self.draw_board(surface)
+
+        text = self.font.render(f"Mines remaining: {self.board.remaining_mines()}", True, "black")
+        text_rect = text.get_rect(bottomleft=(self.board_offset[0], self.board_offset[1] - 10))
+        surface.blit(text, text_rect)
 
         if self.board.state in (BoardState.LOST, BoardState.WON):
             won = self.board.state == BoardState.WON
@@ -132,12 +167,14 @@ class GameScreen(Screen):
             banner = self.banner_font.render(text, True, colour)
             surface.blit(banner, banner.get_rect(center=(surface.get_width() // 2, 100)))
 
+
     def draw_tabs(self, surface, tabs, selected):
         for label, rect in tabs.items():
             colour = "green" if label == selected else "grey30"
             pygame.draw.rect(surface, colour, rect, border_radius=4)
             text = self.font.render(label, True, "white")
             surface.blit(text, text.get_rect(center=rect.center))
+
 
     def draw_board(self, surface):
         for row in self.board.board:

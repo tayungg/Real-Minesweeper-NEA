@@ -105,6 +105,7 @@ class Board:
             self.state = BoardState.WON
         return hit
 
+
     def remaining_mines(self): #returns number of mines remaining to be flagged
         flagged_count = 0
         for row in self.board:
@@ -112,6 +113,8 @@ class Board:
                 if cell.flagged:
                     flagged_count += 1
         self.mines_remaining = self.MineCount - flagged_count
+        if self.mines_remaining < 0:
+            self.mines_remaining = 0
         return self.mines_remaining
         
 
@@ -124,15 +127,15 @@ class Board:
         return cell.flagged
 
 
-    # def show_board(self):
-    #     #prints text representation of board
-    #     for row in self.board:
-    #         print(" ".join(
-    #             "F" if cell.flagged else
-    #             "." if not cell.revealed else
-    #             "M" if cell.mine else str(cell.number)
-    #             for cell in row
-    #         ))
+    def show_board(self):
+        #prints text representation of board
+        for row in self.board:
+            print(" ".join(
+                "F" if cell.flagged else
+                "." if not cell.revealed else
+                "M" if cell.mine else str(cell.number)
+                for cell in row
+            ))
 
     def is_won(self): #returns true if all safe cells revealed
         for row in self.board:  
@@ -151,10 +154,15 @@ class Board:
 
     def check_firstclick(self, x, y):
         if self.firstClick:
-            while self.board[y][x].mine:
+            while self.board[y][x].mine or self.board[y][x].number != 0:
                 self.generate_board()
             self.reveal_check(x, y)
         self.firstClick = False
+
+
+    def autostart(self):
+        self.check_firstclick(0,0)
+        return
 
 
     def chord(self, x, y):
