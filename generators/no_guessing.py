@@ -1,9 +1,37 @@
-# generators
-from board import Board
+from copy import deepcopy
 
-def generate(width, height, mine_count):
-    board = Board(width, height, mine_count)
-    board.generate_board()
-    return board
+from board import Board, BoardState
+from csp_solver import find_move, make_move
 
 
+def generate(width, height, mine_count, x, y):
+
+    for i in range(100):
+
+        # Create a random board
+        board = Board(width, height, mine_count)
+        board.generate_board()
+
+        # Simulate the first click
+        board.check_firstclick(x, y)
+
+        # Copy the board AFTER the first click
+        test_copy = deepcopy(board)
+
+        # Try to solve the rest without guessing
+        while test_copy.state == BoardState.PLAYING:
+
+            move = find_move(test_copy)
+
+            if move is None or move[0] == "guess":
+                break
+
+            make_move(test_copy, move)
+
+        # If solver managed to win without guessing,
+        # return the original board
+        if test_copy.state == BoardState.WON:
+            return board
+
+    # Couldn't find one within 100 attempts
+    return None
