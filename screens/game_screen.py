@@ -42,19 +42,21 @@ class GameScreen(Screen):
         textcolour = "#FFFFFF"
         selectcolour = "#303030"
         self.buttons = [
-            Button(pygame.Rect(self.screen_borders["right"] - 100 , 100, 140, 40), "Step", self.font, self.step_button_action, "#1A1A1A", "#FFFFFF", "#303030"),
-            Button(pygame.Rect(self.screen_borders["right"] - 100, 150, 140, 40), "Solve", self.font, self.solve_button_action, "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(self.screen_borders["right"] - 200 , 100, 140, 40), "Step", self.font, self.step_button_action, "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(self.screen_borders["right"] - 200, 150, 140, 40), "Solve", self.font, self.solve_button_action, "#1A1A1A", "#FFFFFF", "#303030"),
             Button(pygame.Rect(340, 100, 140, 40), "Reset", self.font, self.new_game, "#1A1A1A", "#FFFFFF", "#303030"),
             #Difficulty presets
-            Button(pygame.Rect(200, 50, 140, 40), "Beginner", self.font, lambda: self.set_preset("Beginner"), "#1A1A1A", "#FFFFFF", "#303030"),
-            Button(pygame.Rect(350, 50, 140, 40), "Intermediate", self.font, lambda: self.set_preset("Intermediate"), "#1A1A1A", "#FFFFFF", "#303030"),
-            Button(pygame.Rect(500, 50, 140, 40), "Expert", self.font, lambda: self.set_preset("Expert"), "#1A1A1A", "#FFFFFF", "#303030"),
-            Button(pygame.Rect(650, 50, 140, 40), "Custom", self.font, lambda: self.set_preset("Custom"), "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(270, 50, 140, 40), "Beginner", self.font, lambda: self.set_preset("Beginner"), "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(410, 50, 140, 40), "Intermediate", self.font, lambda: self.set_preset("Intermediate"), "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(550, 50, 140, 40), "Expert", self.font, lambda: self.set_preset("Expert"), "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(690, 50, 140, 40), "Custom", self.font, lambda: self.set_preset("Custom"), "#1A1A1A", "#FFFFFF", "#303030"),
             #left bar
-            Button(pygame.Rect(40, 50, 140, 40), "Back to Menu", self.font, lambda: self.app.switch_to(self.app.MenuScreen), "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(40, 50, 140, 40), "Back to Menu", self.font, self.app.go_to_menu, "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(40, 100, 140, 40), "Settings", self.font, self.app.go_to_settings, "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(40, 150, 140, 40), "Stats", self.font, self.app.go_to_stats, "#1A1A1A", "#FFFFFF", "#303030"),
              #modes
-            Button(pygame.Rect(40, 100, 140, 40), "Classic", self.font, lambda: self.set_mode("Classic"), "#1A1A1A", "#FFFFFF", "#303030"),
-            Button(pygame.Rect(40, 150, 140, 40), "No Guessing", self.font, lambda: self.set_mode("No Guessing"), "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(40, 220, 140, 40), "Classic", self.font, lambda: self.set_mode("Classic"), "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(40, 260, 140, 40), "No Guessing", self.font, lambda: self.set_mode("No Guessing"), "#1A1A1A", "#FFFFFF", "#303030"),
             ]
 
 
@@ -94,8 +96,7 @@ class GameScreen(Screen):
 
     def new_game(self):
         width, height, mine_count = PRESETS[self.preset]
-        generator = GAMEMODES[self.mode]
-        self.board = generator(width, height, mine_count)
+        self.board = Board(width, height, mine_count)
 
         board_rect = pygame.Rect(0, 0, width * self.cell_size, height * self.cell_size)
         board_rect.centerx = self.app.screen.get_rect().centerx
@@ -103,6 +104,13 @@ class GameScreen(Screen):
         self.board_offset = board_rect.topleft
         self.hovered_cell = []
 
+    def handle_first_click(self, x, y):
+        if self.board.firstClick:
+            self.new_game()
+            generator = GAMEMODES[self.mode]
+            width, height, mine_count = PRESETS[self.preset]
+            self.board = generator(width, height, mine_count, x, y)
+            self.board.firstClick = False
 
     def cell_from_position(self, position):
         x = (position[0] - self.board_offset[0]) // self.cell_size
@@ -156,6 +164,7 @@ class GameScreen(Screen):
             banner = self.banner_font.render(text, True, colour)
             surface.blit(banner, banner.get_rect(center=(surface.get_width() // 2, 100)))
 
+
     def draw_board(self, surface):
         for row in self.board.board:
             for cell in row:
@@ -202,8 +211,8 @@ class GameScreen(Screen):
             if left_click is not None:
                 cell = self.cell_from_position(left_click)
                 if cell is not None:
-                    if self.board.firstClick:
-                        self.board.check_firstclick(cell.x, cell.y)
+                    self.handle_first_click(cell.x, cell.y)
+
                     if cell.revealed:
                         self.board.chord(cell.x, cell.y)
                     if not cell.flagged and not cell.revealed:

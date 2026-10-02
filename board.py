@@ -1,6 +1,5 @@
 import random
 from enum import Enum, auto
-from generators import classic, no_guessing
 
 class BoardState(Enum):
     PLAYING = auto()
@@ -9,7 +8,6 @@ class BoardState(Enum):
 
 class Cell:
     # minesweeper cell/tile. dependencies = board class
-
     def __init__(self, x, y):
         self.x = int(x)
         self.y = int(y)
@@ -37,7 +35,9 @@ class Board:
         self.height = height
         self.state = BoardState.PLAYING
         self.MineCount = mine_count
-        self.board = []
+        self.board = [
+            [Cell(x, y) for x in range(width)]
+            for y in range(height)]
         self.mines = set()
         self.firstClick = True
         self.mines_remaining = mine_count
@@ -45,11 +45,13 @@ class Board:
     #regenerates board
     def reset(self):
         self.state = BoardState.PLAYING
-        self.board = []
+        self.board = [
+            [Cell(x, y) for x in range(self.width)]
+            for y in range(self.height)
+        ]
         self.mines = set()
         self.firstClick = True
         self.mines_remaining = self.MineCount
-        self.generate_board()
 
 
 
@@ -64,16 +66,30 @@ class Board:
                     yield nx, ny 
 
     #generates board with random mine placement and assigns numbers to cells
-    def generate_board(self):
-        self.board = [[Cell(x, y) 
-            for x in range(self.width)]
-            for y in range(self.height)]
-    
-        self.mines = set(random.sample(
-                [(x, y) for y in range(self.height) for x in range(self.width)],
-                self.MineCount,))
+    def generate_board(self, safe_x, safe_y):
+
+        safe_cells = {
+            (safe_x, safe_y),
+        }
+
+        possible_positions = [
+            (x, y)
+            for y in range(self.height)
+            for x in range(self.width)
+            if (x, y) not in safe_cells
+        ]
+
+        self.mines = set(
+            random.sample(possible_positions, self.MineCount)
+        )
+
+        for row in self.board:
+            for cell in row:
+                cell.mine = False
+
         for x, y in self.mines:
             self.board[y][x].mine = True
+
         for row in self.board:
             for cell in row:
                 cell.analyse(self)
@@ -157,11 +173,12 @@ class Board:
     #ensures a safe first click
     #relocates mines if first click is a mine
     def check_firstclick(self, x, y):
+    
+
         if self.firstClick:
-            while self.board[y][x].mine or self.board[y][x].number != 0:
-                self.generate_board()
+            self.generate_board(x, y)
             self.reveal_check(x, y)
-        self.firstClick = False
+            self.firstClick = False
 
     #solver tester thing
     def autostart(self):

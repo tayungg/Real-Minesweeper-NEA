@@ -10,7 +10,6 @@ def generate(width, height, mine_count, x, y):
 
         # Create a random board
         board = Board(width, height, mine_count)
-        board.generate_board()
 
         # Simulate the first click
         board.check_firstclick(x, y)
@@ -34,4 +33,4 @@ def generate(width, height, mine_count, x, y):
             return board
 
     # Couldn't find one within 100 attempts
-    return None
+    return board
