@@ -21,10 +21,10 @@ delay = 1 / fps
 for _ in range(tries):
     board = generator(width, height, mine_count, 0, 0)
     start_time = time.time()
+    board.autostart()
 
     while board.state == BoardState.PLAYING:  # solver
-        print("\033[H\033[J", end="")  # clear screen + move cursor to top
-        print(board.show_board(), flush=True)
+        print(_)
         
         move = csp_solver.find_move(board)
         csp_solver.make_move(board, move)
