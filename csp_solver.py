@@ -111,6 +111,8 @@ def make_move(board, move):
     #given a move from find_move, updates the board accordingly
     if move is None:
         return
+    if board.firstClick: #if first click, generate board and reveal the cell
+        return "First click, please generate the board first."
     
     if move[0] == "guess": #guess
         x, y = move[1], move[2]

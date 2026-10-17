@@ -8,7 +8,6 @@ class BoardState(Enum):
 
 class Cell:
     # minesweeper cell/tile. dependencies = board class
-
     def __init__(self, x, y):
         self.x = int(x)
         self.y = int(y)
@@ -20,8 +19,7 @@ class Cell:
     def analyse(self, board): #assigns number of adjacent mines to the cell
         self.number = sum(
             board.board[ny][nx].mine
-            for nx, ny in board.neighbours(self.x, self.y)
-        )
+            for nx, ny in board.neighbours(self.x, self.y))
 
 
 class Board:
@@ -33,25 +31,31 @@ class Board:
         if mine_count < 0 or mine_count > width * height:
             raise ValueError("Invalid number of mines")
 
-
         self.width = width
         self.height = height
         self.state = BoardState.PLAYING
         self.MineCount = mine_count
-        self.board = []
+        self.board = [
+            [Cell(x, y) for x in range(width)]
+            for y in range(height)]
         self.mines = set()
         self.firstClick = True
         self.mines_remaining = mine_count
 
+    #regenerates board
     def reset(self):
         self.state = BoardState.PLAYING
-        self.board = []
+        self.board = [
+            [Cell(x, y) for x in range(self.width)]
+            for y in range(self.height)
+        ]
         self.mines = set()
         self.firstClick = True
         self.mines_remaining = self.MineCount
-        self.generate_board()
 
 
+
+    #returns a list of all neighbouring cells
     def neighbours(self, x, y): 
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
@@ -61,28 +65,42 @@ class Board:
                 if 0 <= nx < self.width and 0 <= ny < self.height: #boundary check
                     yield nx, ny 
 
+    #generates board with random mine placement and assigns numbers to cells
+    def generate_board(self, safe_x, safe_y):
 
-    def generate_board(self):
-        self.board = [[Cell(x, y) 
-            for x in range(self.width)]
-            for y in range(self.height)]
-    
-        self.mines = set(random.sample(
-                [(x, y) for y in range(self.height) for x in range(self.width)],
-                self.MineCount,))
+        safe_cells = {
+            (safe_x, safe_y),
+        }
+
+        possible_positions = [
+            (x, y)
+            for y in range(self.height)
+            for x in range(self.width)
+            if (x, y) not in safe_cells
+        ]
+
+        self.mines = set(
+            random.sample(possible_positions, self.MineCount)
+        )
+
+        for row in self.board:
+            for cell in row:
+                cell.mine = False
+
         for x, y in self.mines:
             self.board[y][x].mine = True
+
         for row in self.board:
             for cell in row:
                 cell.analyse(self)
 
-
-    def cell_at(self, x, y): #returns cell at given coords
+    #returns cell at given coords
+    def cell_at(self, x, y): 
         if 0 <= x < self.width and 0 <= y < self.height:
             return self.board[y][x]
         return None
 
-
+    #reveals and recursively reveals others if empty
     def reveal(self, x, y): #reveals the cell and recursively reveals adjacent cells if empty
         cell = self.cell_at(x, y)
         if cell is None or cell.revealed or cell.flagged:
@@ -96,6 +114,7 @@ class Board:
                 self.reveal(nx, ny)
         return cell
 
+    #runs reveal and checks if game win/lost after action
     def reveal_check(self, x, y): #runs reveal and checks if game is won or lost after action
         hit = self.reveal(x,y)
         if hit is not None and hit.mine:
@@ -105,8 +124,8 @@ class Board:
             self.state = BoardState.WON
         return hit
 
-
-    def remaining_mines(self): #returns number of mines remaining to be flagged
+    #returns number of mines - flagged cells
+    def remaining_mines(self): 
         flagged_count = 0
         for row in self.board:
             for cell in row:
@@ -115,10 +134,10 @@ class Board:
         self.mines_remaining = self.MineCount - flagged_count
         if self.mines_remaining < 0:
             self.mines_remaining = 0
+
         return self.mines_remaining
-        
 
-
+    #toggles flagged state of cell
     def toggle_flag(self, x, y): 
         cell = self.cell_at(x, y)
         if cell is None or cell.revealed:
@@ -126,9 +145,8 @@ class Board:
         cell.flagged = not cell.flagged
         return cell.flagged
 
-
+    #prints text representation of board, for terminal testing
     def show_board(self):
-        #prints text representation of board
         for row in self.board:
             print(" ".join(
                 "F" if cell.flagged else
@@ -137,34 +155,38 @@ class Board:
                 for cell in row
             ))
 
-    def is_won(self): #returns true if all safe cells revealed
+    #returns True if all safe cells are revealed
+    def is_won(self): 
         for row in self.board:  
             for cell in row:
                 if not cell.mine and not cell.revealed:
                     return False
         return True
 
-
-    def reveal_mines(self): #reveals all mines at gameover
+    #reveals all mines at gameover
+    def reveal_mines(self): 
         for row in self.board:
             for cell in row:
                 if cell.mine:
                     cell.revealed = True
 
-
+    #ensures a safe first click
+    #relocates mines if first click is a mine
     def check_firstclick(self, x, y):
+    
+
         if self.firstClick:
-            while self.board[y][x].mine or self.board[y][x].number != 0:
-                self.generate_board()
+            self.generate_board(x, y)
             self.reveal_check(x, y)
-        self.firstClick = False
+            self.firstClick = False
 
-
+    #solver tester thing
     def autostart(self):
         self.check_firstclick(0,0)
         return
 
-
+    #chord function, reveals all surrounding cells
+    #if number of neighbouring flagged cells = number of mines around cell
     def chord(self, x, y):
         cell = self.cell_at(x, y)
         if cell is None or not cell.revealed or cell.number == 0:

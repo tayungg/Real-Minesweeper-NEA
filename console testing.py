@@ -1,30 +1,60 @@
-from board import Board, Cell, BoardState
+from board import Board, BoardState
+from generators import classic, no_guessing
+from config import GAMEMODES, PRESETS
 import csp_solver
-
-board = Board(10, 10, 20)
-board.generate_board()
-board.autostart()  # Automatically reveal the first cell to start the game
-
-
 import time
+
+won = 0
+tries = 0
+total_time = 0
+
+tries = int(input("Number of test: "))
+gamemode = input("Game mode (Classic or No Guessing): ")
+difficulty = input("Difficulty (Beginner, Intermediate, Expert): ")
+
+generator = GAMEMODES[gamemode]
+width, height, mine_count = PRESETS[difficulty]
+
 fps = 60
 delay = 1 / fps
 
-while board.state == BoardState.PLAYING: #solver
-    move = csp_solver.find_move(board)
-    print("\033[H\033[J", end="")  # clear screen + move cursor to top
-    print(board.show_board(), flush=True)
+for _ in range(tries):
+    board = generator(width, height, mine_count, 0, 0)
+    start_time = time.time()
+    board.autostart()
 
-    print(csp_solver.make_move(board, move))
-    print(board.state)
+    while board.state == BoardState.PLAYING:  # solver
+        print(_)
+        
+        move = csp_solver.find_move(board)
+        csp_solver.make_move(board, move)
 
-    time.sleep(delay)  # Delay to control the speed of the loop
+    end_time = time.time()
+    elapsed_time = end_time - start_time
+    total_time += elapsed_time
+
+    if board.state == BoardState.WON:
+        won += 1
+print(f"Games won: {won}/{tries}")
+print(f"Average time: {total_time / tries:.2f} seconds")
+
+
+
+# while board.state == BoardState.PLAYING: #solver
+#     move = csp_solver.find_move(board)
+#     print("\033[H\033[J", end="")  # clear screen + move cursor to top
+#     print(board.show_board(), flush=True)
+
+#     print(csp_solver.make_move(board, move))
+#     print(board.state)
+
+#     time.sleep(delay)  # Delay to control the speed of the loop
     
 
-if board.state == BoardState.WON:
-    print("Won")
-if board.state == BoardState.LOST:
-    print("Lost")
+# if board.state == BoardState.WON:
+#     print("Won")
+# if board.state == BoardState.LOST:
+#     print("Lost")
     
 
     

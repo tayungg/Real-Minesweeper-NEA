@@ -1,7 +1,7 @@
 import pygame
 
 from screens.base_screen import Screen
-from screens.game_screen import GameScreen
+from screens.button import Button
 
 
 class MenuScreen(Screen):
@@ -12,17 +12,21 @@ class MenuScreen(Screen):
         self.settings_button = pygame.Rect(490, 450, 300, 70)
         self.stats_button = pygame.Rect(490, 550, 300, 70)
 
+        buttonbg = "white"
+        textcolour = "black"
+        selectcolour = "#303030"
+        self.buttons = [
+            Button(self.start_button, "Start", self.font, self.app.go_to_game, buttonbg, textcolour, selectcolour),
+            Button(self.settings_button, "Settings", self.font, self.app.go_to_settings, buttonbg, textcolour, selectcolour),
+            Button(self.stats_button, "Stats", self.font, self.app.go_to_stats, buttonbg, textcolour, selectcolour),
+
+        ]
 
     def handle_event(self, event):
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-            if self.start_button.collidepoint(event.pos):
-                self.app.switch_to(GameScreen(self.app))
-            elif self.settings_button.collidepoint(event.pos):
-                # Handle settings button click
-                pass
-            elif self.stats_button.collidepoint(event.pos):
-                # Handle stats button click
-                pass
+            for button in self.buttons:
+                if button.handle_event(event):
+                    break
 
 
     def draw_button(self, surface, rect, label, bg_colour, text_colour):
@@ -37,9 +41,22 @@ class MenuScreen(Screen):
         surface.blit(title, title.get_rect(center=(640, 250)))
         surface.blit(subtitle, subtitle.get_rect(center=(640, 310)))
 
-        self.draw_button(surface, self.start_button, "Start", "green", "white")
-        self.draw_button(surface, self.settings_button, "Settings", "white", "purple")
-        self.draw_button(surface, self.stats_button, "Stat viewer", "white", "purple")
+        for button in self.buttons:
+            button.draw(surface)
+
+    #button click handlers
+    def start_game(self):
+        from screens.game_screen import GameScreen
+        self.app.switch_to(GameScreen(self.app))
+
+    def open_settings(self):
+        from screens.settings_screen import SettingsScreen
+        self.app.switch_to(SettingsScreen(self.app))
+
+    def open_stats(self):
+        from screens.stats_screen import StatsScreen
+        self.app.switch_to(StatsScreen(self.app))
+
 
 
     
