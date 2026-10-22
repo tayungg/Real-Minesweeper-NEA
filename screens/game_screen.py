@@ -1,20 +1,20 @@
-from pathlib import Path
-
 import pygame
 
 from board import Board, BoardState
+from board_renderer import ClassicRenderer, CELL, FACE_SMILE, FACE_OOH, FACE_COOL, FACE_DEAD
+from config import PRESETS, GAMEMODES
 from csp_solver import find_move, make_move
 from screens.base_screen import Screen
-from config import PRESETS, GAMEMODES
 from screens.button import Button
 
 
 class GameScreen(Screen):
     """Pygame presentation and input controller for a Minesweeper board."""
 
-    def __init__(self, app, preset="Beginner", mode="Classic", cell_size=30, scale=1.0):
+    def __init__(self, app, preset="Beginner", mode="Classic", cell_size=None, scale=1.0):
         super().__init__(app)
-        self.cell_size = cell_size
+        self.settings = app.settings
+        self.cell_size = cell_size or self.settings["cell_size"]
         self.preset = preset
         self.mode = mode
         self.scale = scale
@@ -25,10 +25,15 @@ class GameScreen(Screen):
         self.dragging = False
         self.drag_start = None
         self.board_start = None
-        self.images = self.load_images()
+
+
+        self.renderer = ClassicRenderer()
+        self.start_ms = None
+        self.final_seconds = 0
         self.last_action = None
         self.solver_On = False
         self.new_game()
+        self.applied_settings = self.settings_snapshot()
 
         self.screen_borders = {
             "top": 0,
@@ -52,12 +57,16 @@ class GameScreen(Screen):
             Button(pygame.Rect(690, 50, 140, 40), "Custom", self.font, lambda: self.set_preset("Custom"), "#1A1A1A", "#FFFFFF", "#303030"),
             #left bar
             Button(pygame.Rect(40, 50, 140, 40), "Back to Menu", self.font, self.app.go_to_menu, "#1A1A1A", "#FFFFFF", "#303030"),
-            Button(pygame.Rect(40, 100, 140, 40), "Settings", self.font, self.app.go_to_settings, "#1A1A1A", "#FFFFFF", "#303030"),
-            Button(pygame.Rect(40, 150, 140, 40), "Stats", self.font, self.app.go_to_stats, "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(40, 90, 140, 40), "Settings", self.font, self.app.go_to_settings, "#1A1A1A", "#FFFFFF", "#303030"),
+            Button(pygame.Rect(40, 130, 140, 40), "Stats", self.font, self.app.go_to_stats, "#1A1A1A", "#FFFFFF", "#303030"),
              #modes
             Button(pygame.Rect(40, 220, 140, 40), "Classic", self.font, lambda: self.set_mode("Classic"), "#1A1A1A", "#FFFFFF", "#303030"),
             Button(pygame.Rect(40, 260, 140, 40), "No Guessing", self.font, lambda: self.set_mode("No Guessing"), "#1A1A1A", "#FFFFFF", "#303030"),
             ]
+
+    @property
+    def ui_scale(self):
+        return self.cell_size / CELL 
 
 
     #Event handler
@@ -66,56 +75,65 @@ class GameScreen(Screen):
         self.handle_drag_event(event)
         self.handle_board_event(event)
 
-    
-    # def make_tabs(self, labels, y):
-    #     tabs = {}
-    #     x = 20
-    #     for label in labels:
-    #         w = 8 * len(label) + 20
-    #         tabs[label] = pygame.Rect(x, y, w, 30)
-    #         x += w + 10
-    #     return tabs
 
 
-    def load_images(self):
-        asset_dir = Path(__file__).resolve().parent.parent / "assets"
-        images = {
-            "blank": pygame.image.load(asset_dir / "blank.png"),
-            "flag": pygame.image.load(asset_dir / "flag.png"),
-            "mine_end": pygame.image.load(asset_dir / "mine_end.png"),
-        }
-        for number in range(9):
-            images[number] = pygame.image.load(asset_dir / f"{number}.png")
-        # return {
-        #     key: pygame.transform.scale(image, (self.cell_size, self.cell_size))
-        #     for key, image in images.items()
-        # }
-        for key, image in images.items():
-            images[key] = pygame.transform.scale(image, (self.cell_size, self.cell_size))
-        return images
+    def get_preset(self, name):
+        #the Custom preset comes from the settings page
+        if name == "Custom":
+            return self.settings.custom_board()
+        return PRESETS[name]
+
+
+    def settings_snapshot(self):
+        return (self.settings["cell_size"], self.settings.custom_board())
+
+
+    def on_enter(self):
+        #pick up any changes made on the settings page
+        snapshot = self.settings_snapshot()
+        if snapshot == self.applied_settings:
+            return
+        old_cell_size, old_custom = self.applied_settings
+        self.applied_settings = snapshot
+
+        if snapshot[0] != old_cell_size:
+            self.cell_size = snapshot[0]
+            self.centre_board()
+        if snapshot[1] != old_custom and self.preset == "Custom":
+            self.new_game()
+
+
+    def centre_board(self):
+        self.board_offset = self.renderer.centred_offset(
+            self.board, self.ui_scale, self.app.screen.get_width())
+
 
     def new_game(self):
-        width, height, mine_count = PRESETS[self.preset]
+        width, height, mine_count = self.get_preset(self.preset)
         self.board = Board(width, height, mine_count)
-
-        board_rect = pygame.Rect(0, 0, width * self.cell_size, height * self.cell_size)
-        board_rect.centerx = self.app.screen.get_rect().centerx
-        board_rect.top = 250
-        self.board_offset = board_rect.topleft
+        self.centre_board()
         self.hovered_cell = []
+        self.start_ms = None
+        self.final_seconds = 0
+
 
     def handle_first_click(self, x, y):
         if self.board.firstClick:
             self.new_game()
             generator = GAMEMODES[self.mode]
-            width, height, mine_count = PRESETS[self.preset]
+            width, height, mine_count = self.get_preset(self.preset)
             self.board = generator(width, height, mine_count, x, y)
             self.board.firstClick = False
+            self.start_ms = pygame.time.get_ticks()
 
-    def cell_from_position(self, position):
-        x = (position[0] - self.board_offset[0]) // self.cell_size
-        y = (position[1] - self.board_offset[1]) // self.cell_size
-        return self.board.cell_at(x, y)
+
+    def cell_from_position(self, pos):
+        return self.renderer.cell_at(self.board, pos, self.board_offset, self.ui_scale)
+
+
+    def face_clicked(self, pos):
+        return self.renderer.face_hit(self.board, pos, self.board_offset, self.ui_scale)
+
 
     def update(self):
         if self.solver_On and self.board.state == BoardState.PLAYING:
@@ -140,56 +158,32 @@ class GameScreen(Screen):
 
 
     def draw(self, surface):
-        # self.draw_tabs(surface, self.preset_tabs, self.preset)
-        # self.draw_tabs(surface, self.mode_tabs, self.mode)
-        
         for button in self.buttons:
-            button.draw(surface, selected=False)
+            button.draw(surface, selected=button.label in (self.preset, self.mode))
 
         if self.last_action is not None:
             text = self.font.render(self.last_action, True, "black")
             text_rect = text.get_rect(bottomleft=(20, surface.get_height() - 20))
             surface.blit(text, text_rect)
 
-        self.draw_board(surface)
-
-        text = self.font.render(f"Mines remaining: {self.board.remaining_mines()}", True, "red")
-        text_rect = text.get_rect(bottomleft=(self.board_offset[0], self.board_offset[1] - 10))
-        surface.blit(text, text_rect)
+        self.renderer.draw(surface, self.board, self.board_offset, self.ui_scale,
+                        self.elapsed_seconds(), self.face_state(), self.hovered_cell)
 
         if self.board.state in (BoardState.LOST, BoardState.WON):
             won = self.board.state == BoardState.WON
-            text = "You won! Click to play again" if won else "Game over. Click to play again"
+            text = "You won!" if won else "Game over."
             colour = "green" if won else "red"
             banner = self.banner_font.render(text, True, colour)
             surface.blit(banner, banner.get_rect(center=(surface.get_width() // 2, 100)))
 
-
-    def draw_board(self, surface):
-        for row in self.board.board:
-            for cell in row:
-                if cell.revealed:
-                    image = self.images["mine_end"] if cell.mine else self.images[cell.number]
-                elif cell.flagged:
-                    image = self.images["flag"]
-                elif cell in self.hovered_cell:
-                    image = self.images[0]
-                else:
-                    image = self.images["blank"]
-
-                position = (
-                    self.board_offset[0] + cell.x * self.cell_size,
-                    self.board_offset[1] + cell.y * self.cell_size,
-                )
-                surface.blit(image, position)
 
 
     def move_board(self, dx, dy):
         x = self.board_offset[0] + dx
         y = self.board_offset[1] + dy
 
-        board_width = self.board.width * self.cell_size
-        board_height = self.board.height * self.cell_size
+        panel_w, panel_h = self.renderer.native_size(self.board.width, self.board.height)
+        board_width, board_height = panel_w * self.ui_scale, panel_h * self.ui_scale
 
         x = max(-board_width + 100,
                 min(x, self.app.screen_size[0] - 100))
@@ -222,14 +216,15 @@ class GameScreen(Screen):
                 cell = self.cell_from_position(right_click)
                 if cell is not None:
                     self.board.toggle_flag(cell.x, cell.y)
-        else:
-            if left_click is not None:
-                self.new_game()
+
 
     def handle_button_event(self, event):
         for button in self.buttons:
             if button.handle_event(event):
                 return
+        if event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.face_clicked(event.pos):
+            self.new_game()
+            return
 
 
     def handle_drag_event(self, event):
@@ -267,3 +262,16 @@ class GameScreen(Screen):
     def set_mode(self, mode):
         self.mode = mode
         self.new_game()
+
+    def face_state(self):
+        if self.board.state == BoardState.WON:  return FACE_COOL
+        if self.board.state == BoardState.LOST: return FACE_DEAD
+        if pygame.mouse.get_pressed()[0] and self.hovered_cell: return FACE_OOH
+        return FACE_SMILE
+
+    def elapsed_seconds(self):
+        if self.start_ms is None:
+            return 0
+        if self.board.state == BoardState.PLAYING:
+            self.final_seconds = (pygame.time.get_ticks() - self.start_ms) // 1000
+        return min(999, self.final_seconds)

@@ -4,6 +4,7 @@ from screens.menu_screen import MenuScreen
 from screens.game_screen import GameScreen
 from screens.settings_screen import SettingsScreen
 from screens.stats_screen import StatsScreen
+from settings import Settings
 
 
 class App:
@@ -13,15 +14,17 @@ class App:
         pygame.init()
         pygame.display.set_caption("Minesweeper")
         self.screen_size = screen_size
-        self.screen = pygame.display.set_mode(screen_size)
+        self.settings = Settings()
+        self.settings.load()
+        self.screen = self.apply_display()
         self.clock = pygame.time.Clock()
         self.running = True
         self.MenuScreen = MenuScreen(self)  # Store the MenuScreen instance for switching back
         self.GameScreen = GameScreen(self)  # Store the GameScreen instance for switching back
         self.SettingsScreen = SettingsScreen(self)  # Create the SettingsScreen instance
         self.StatsScreen = StatsScreen(self)  # Create the StatsScreen instance
-        self.active_screen = MenuScreen(self)
-        self.last_Screen = MenuScreen(self)  
+        self.active_screen = self.MenuScreen
+        self.last_Screen = self.MenuScreen
 
         self.screen_borders = {
             "top": 0,
@@ -30,8 +33,28 @@ class App:
             "right": self.screen_size[0],
         }
 
+    def apply_display(self):
+        #always SCALED so fullscreen can be toggled later without recreating the window
+        flags = pygame.SCALED
+        if self.settings["fullscreen"]:
+            flags |= pygame.FULLSCREEN
+        self.screen = pygame.display.set_mode(self.screen_size, flags)
+        return self.screen
+
+    def on_setting_changed(self, key):
+        if key == "fullscreen":
+            is_full = bool(self.screen.get_flags() & pygame.FULLSCREEN)
+            if is_full != self.settings["fullscreen"]:
+                try:
+                    pygame.display.toggle_fullscreen()
+                except pygame.error:
+                    #couldn't switch: keep the setting in step with reality
+                    self.settings.set("fullscreen", is_full)
+        self.settings.save()
+
     def switch_to(self, screen):
         self.active_screen = screen
+        screen.on_enter()
 
     def run(self):
         while self.running:
