@@ -41,6 +41,8 @@ class Board:
         self.mines = set()
         self.firstClick = True
         self.mines_remaining = mine_count
+        self.exploded = None
+
 
     #regenerates board
     def reset(self):
@@ -118,6 +120,7 @@ class Board:
     def reveal_check(self, x, y): #runs reveal and checks if game is won or lost after action
         hit = self.reveal(x,y)
         if hit is not None and hit.mine:
+            self.exploded = (hit.x, hit.y)
             self.reveal_mines()
             self.state = BoardState.LOST
         elif self.is_won():

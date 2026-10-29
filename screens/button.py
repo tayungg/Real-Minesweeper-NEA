@@ -19,7 +19,12 @@ class Button:
         return False
 
     def draw(self, surface, selected=False):
-        colour = self.selected_colour if selected else self.bg_colour
+        hovered = self.rect.collidepoint(pygame.mouse.get_pos())
+        colour = self.selected_colour if hovered else self.bg_colour
         pygame.draw.rect(surface, colour, self.rect, border_radius=6)
+
+        self.font.set_bold(selected)          # bold only while rendering this button
         text = self.font.render(self.label, True, self.text_colour)
+        self.font.set_bold(False)
+
         surface.blit(text, text.get_rect(center=self.rect.center))
