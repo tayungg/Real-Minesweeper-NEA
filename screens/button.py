@@ -1,5 +1,6 @@
 import pygame
 
+
 class Button:
     def __init__(self, rect, label, font, on_click, bg_colour, text_colour, selected_colour, scale=1.0):
         self.rect = pygame.Rect(rect)
@@ -10,6 +11,14 @@ class Button:
         self.text_colour = text_colour
         self.selected_colour = selected_colour
         self.scale = scale  # Scale factor
+
+    def place(self, x, y, width=None, height=None):
+        """Move (and optionally resize) the button during a layout pass."""
+        self.rect.topleft = (int(x), int(y))
+        if width is not None:
+            self.rect.width = int(width)
+        if height is not None:
+            self.rect.height = int(height)
 
     def handle_event(self, event):
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:

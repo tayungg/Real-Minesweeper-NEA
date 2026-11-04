@@ -4,6 +4,10 @@ from individual sprite files in assets/. Also does the click hit-testing for it.
 The panel is drawn at native size (cells are 16x16 px) and then scaled, so the
 layout stays pixel-exact at any scale.
 
+The native panel and its scaled copy are cached and only rebuilt when something
+visible changes (board version, timer second, face, pressed cells or scale),
+which keeps large boards smooth instead of rescaling the whole panel every frame.
+
 Expected files in assets/:
     clock_0.png ... clock_9.png, clock_-.png, clock_blank.png   (13x23)
     face_smile.png, face_pressed.png, face_ooh.png,
@@ -61,10 +65,19 @@ class ClassicRenderer:
         }
         self.numbers = {n: load(str(n)) for n in range(1, 9)}
 
+        self._panel = None
+        self._panel_key = None
+        self._scaled = None
+        self._scaled_key = None
+
     # ---- geometry ----
     @staticmethod
     def native_size(cols, rows):
         return cols * CELL + 24, rows * CELL + 67
+
+    def scaled_size(self, board, scale):
+        width, height = self.native_size(board.width, board.height)
+        return round(width * scale), round(height * scale)
 
     def face_rect(self, cols):
         width, _ = self.native_size(cols, 1)
@@ -94,9 +107,24 @@ class ClassicRenderer:
     # ---- drawing ----
     def draw(self, surface, board, offset, scale, seconds, face=FACE_SMILE, pressed=()):
         """Draw the whole panel onto `surface` at `offset`, scaled by `scale`."""
-        panel = self.render(board, seconds, face, pressed)
-        size = (round(panel.get_width() * scale), round(panel.get_height() * scale))
-        surface.blit(pygame.transform.scale(panel, size), offset)
+        pressed_key = tuple(sorted((c.x, c.y) for c in pressed))
+        panel_key = (id(board), board.version, seconds, face, pressed_key)
+
+        if panel_key != self._panel_key:
+            self._panel = self.render(board, seconds, face, pressed)
+            self._panel_key = panel_key
+            self._scaled = None
+
+        size = self.scaled_size(board, scale)
+        scaled_key = (panel_key, size)
+        if scaled_key != self._scaled_key:
+            if size == self._panel.get_size():
+                self._scaled = self._panel
+            else:
+                self._scaled = pygame.transform.scale(self._panel, size)
+            self._scaled_key = scaled_key
+
+        surface.blit(self._scaled, offset)
 
     def render(self, board, seconds, face, pressed):
         width, height = self.native_size(board.width, board.height)

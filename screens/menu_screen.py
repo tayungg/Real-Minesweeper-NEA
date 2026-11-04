@@ -7,56 +7,65 @@ from screens.button import Button
 class MenuScreen(Screen):
     def __init__(self, app):
         super().__init__(app)
-        self.font = pygame.font.Font(None, 48)
-        self.start_button = pygame.Rect(490, 350, 300, 70)
-        self.settings_button = pygame.Rect(490, 450, 300, 70)
-        self.stats_button = pygame.Rect(490, 550, 300, 70)
+        self.title_font = pygame.font.Font(None, 72)
+        self.font = pygame.font.Font(None, 40)
+        self.small_font = pygame.font.Font(None, 26)
 
         buttonbg = "white"
         textcolour = "black"
         selectcolour = "#303030"
         self.buttons = [
-            Button(self.start_button, "Start", self.font, self.app.go_to_game, buttonbg, textcolour, selectcolour),
-            Button(self.settings_button, "Settings", self.font, self.app.go_to_settings, buttonbg, textcolour, selectcolour),
-            Button(self.stats_button, "Stats", self.font, self.app.go_to_stats, buttonbg, textcolour, selectcolour),
-
+            Button(pygame.Rect(0, 0, 0, 0), "Start", self.font, self.app.go_to_game,
+                   buttonbg, textcolour, selectcolour),
+            Button(pygame.Rect(0, 0, 0, 0), "Settings", self.font, self.app.go_to_settings,
+                   buttonbg, textcolour, selectcolour),
+            Button(pygame.Rect(0, 0, 0, 0), "Stats", self.font, self.app.go_to_stats,
+                   buttonbg, textcolour, selectcolour),
         ]
+        self.window_buttons = [
+            Button(pygame.Rect(0, 0, 0, 0), "Minimize", self.small_font, self.app.minimize,
+                   "#1A1A1A", "#AAAAAA", selectcolour),
+            Button(pygame.Rect(0, 0, 0, 0), "Quit", self.small_font, self.app.quit,
+                   "#1A1A1A", "#AAAAAA", selectcolour),
+        ]
+        self.layout()
+
+    def layout(self):
+        width, height = self.app.screen.get_size()
+        button_width = min(360, max(140, width - 80))
+        button_height = 64
+        gap = 20
+        block_height = len(self.buttons) * button_height + (len(self.buttons) - 1) * gap
+        x = (width - button_width) // 2
+        y = max(height // 2 - block_height // 2 + 60, 300)
+        for button in self.buttons:
+            button.place(x, y, button_width, button_height)
+            y += button_height + gap
+
+        self.title_center = (width // 2, max(110, y - block_height - 150))
+        self.subtitle_center = (width // 2, self.title_center[1] + 62)
+
+        # small window controls in the top-right corner
+        small_w, small_h = 96, 32
+        total = len(self.window_buttons) * small_w + (len(self.window_buttons) - 1) * 8
+        bx = width - 16 - total
+        for button in self.window_buttons:
+            button.place(bx, 16, small_w, small_h)
+            bx += small_w + 8
 
     def handle_event(self, event):
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-            for button in self.buttons:
+            for button in self.window_buttons + self.buttons:
                 if button.handle_event(event):
                     break
 
-
-    def draw_button(self, surface, rect, label, bg_colour, text_colour):
-            pygame.draw.rect(surface, bg_colour, rect, border_radius=8)
-            text = self.font.render(label, True, text_colour)
-            surface.blit(text, text.get_rect(center=rect.center))
-
-
     def draw(self, surface):
-        title = self.font.render("MINESWEEPER", True, "white")
-        subtitle = self.font.render("hello", True, "white")
-        surface.blit(title, title.get_rect(center=(640, 250)))
-        surface.blit(subtitle, subtitle.get_rect(center=(640, 310)))
+        title = self.title_font.render("MINESWEEPER", True, "white")
+        subtitle = self.font.render("think before you click", True, "#888888")
+        surface.blit(title, title.get_rect(center=self.title_center))
+        surface.blit(subtitle, subtitle.get_rect(center=self.subtitle_center))
 
         for button in self.buttons:
             button.draw(surface)
-
-    #button click handlers
-    def start_game(self):
-        from screens.game_screen import GameScreen
-        self.app.switch_to(GameScreen(self.app))
-
-    def open_settings(self):
-        from screens.settings_screen import SettingsScreen
-        self.app.switch_to(SettingsScreen(self.app))
-
-    def open_stats(self):
-        from screens.stats_screen import StatsScreen
-        self.app.switch_to(StatsScreen(self.app))
-
-
-
-    
+        for button in self.window_buttons:
+            button.draw(surface)

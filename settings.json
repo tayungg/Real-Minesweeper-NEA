@@ -1,7 +1,7 @@
 {
-  "fullscreen": true,
+  "fullscreen": false,
   "cell_size": 16,
-  "custom_width": 20,
-  "custom_height": 20,
-  "custom_mines": 20
+  "custom_width": 100,
+  "custom_height": 53,
+  "custom_mines": 395
 }

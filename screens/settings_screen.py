@@ -8,8 +8,7 @@ BG = "#1A1A1A"
 FG = "#FFFFFF"
 HOVER = "#303030"
 ROW_H = 50
-LABEL_X = 400
-CONTROL_X = 740
+CONTENT_W = 620
 
 
 class SettingsScreen(Screen):
@@ -21,33 +20,51 @@ class SettingsScreen(Screen):
 
         self.rows = []      # (setting, y, [buttons])
         self.headers = []   # (text, y)
-        y = 110
+        y = 0
         section = None
         for s in SCHEMA:
             if s.section != section:
                 section = s.section
                 self.headers.append((section, y))
                 y += 40
-            self.rows.append((s, y, self.make_controls(s, y)))
+            self.rows.append((s, y, self.make_controls(s)))
             y += ROW_H
 
-        self.back_button = Button(pygame.Rect(490, 620, 300, 60), "Back", self.font,
+        self.back_button = Button(pygame.Rect(0, 0, 0, 0), "Back", self.font,
                                   self.app.go_back, BG, FG, HOVER)
+        self.layout()
 
-    def make_controls(self, s, y):
+    def make_controls(self, s):
         if s.kind == "toggle":
-            return [Button(pygame.Rect(CONTROL_X, y, 140, 40), "", self.font,
+            return [Button(pygame.Rect(0, 0, 0, 0), "", self.font,
                            lambda s=s: self.change(s.key, not self.settings[s.key]),
                            BG, FG, HOVER)]
         return [
-            Button(pygame.Rect(CONTROL_X, y, 40, 40), "-", self.font,
+            Button(pygame.Rect(0, 0, 0, 0), "-", self.font,
                    lambda s=s: self.nudge(s, -1), BG, FG, HOVER),
-            Button(pygame.Rect(CONTROL_X + 160, y, 40, 40), "+", self.font,
+            Button(pygame.Rect(0, 0, 0, 0), "+", self.font,
                    lambda s=s: self.nudge(s, +1), BG, FG, HOVER),
         ]
 
+    def layout(self):
+        width, height = self.app.screen.get_size()
+        content_w = max(280, min(CONTENT_W, width - 40))
+        self.label_x = (width - content_w) // 2
+        self.control_x = self.label_x + content_w - 260
+        self.top_y = 110
+
+        for s, y, buttons in self.rows:
+            real_y = self.top_y + y
+            if s.kind == "toggle":
+                buttons[0].place(self.control_x, real_y, 140, 40)
+            else:
+                buttons[0].place(self.control_x, real_y, 40, 40)
+                buttons[1].place(self.control_x + 160, real_y, 40, 40)
+
+        self.back_button.place((width - 300) // 2, height - 76, 300, 56)
+
     def nudge(self, s, direction):
-        #shift-click changes the value 10x faster
+        # shift-click changes the value 10x faster
         multiplier = 10 if pygame.key.get_mods() & pygame.KMOD_SHIFT else 1
         self.change(s.key, self.settings[s.key] + direction * s.step * multiplier)
 
@@ -67,21 +84,22 @@ class SettingsScreen(Screen):
 
     def draw(self, surface):
         title = self.font.render("Settings", True, FG)
-        surface.blit(title, title.get_rect(center=(640, 60)))
+        surface.blit(title, title.get_rect(center=(surface.get_width() // 2, 55)))
 
         for text, y in self.headers:
             header = self.header_font.render(text.upper(), True, "#888888")
-            surface.blit(header, (LABEL_X, y + 5))
+            surface.blit(header, (self.label_x, self.top_y + y + 5))
 
         for s, y, buttons in self.rows:
+            real_y = self.top_y + y
             label = self.font.render(s.label, True, FG)
-            surface.blit(label, label.get_rect(midleft=(LABEL_X, y + 20)))
+            surface.blit(label, label.get_rect(midleft=(self.label_x, real_y + 20)))
             value = self.settings[s.key]
             if s.kind == "toggle":
                 buttons[0].label = "On" if value else "Off"
             else:
                 text = self.font.render(str(value), True, FG)
-                surface.blit(text, text.get_rect(center=(CONTROL_X + 100, y + 20)))
+                surface.blit(text, text.get_rect(center=(self.control_x + 100, real_y + 20)))
             for button in buttons:
                 button.draw(surface)
 
