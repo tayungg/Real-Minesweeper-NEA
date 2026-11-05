@@ -2,8 +2,9 @@ import pygame
 
 from board import Board, BoardState
 from board_renderer import ClassicRenderer, CELL, FACE_SMILE, FACE_OOH, FACE_COOL, FACE_DEAD
-from config import PRESETS, GAMEMODES
+from config import PRESETS, GAMEMODES, Difficulty, GameMode
 from csp_solver import find_move, make_move
+from results import build_result
 from screens.base_screen import Screen
 from screens.button import Button
 
@@ -35,10 +36,17 @@ class GameScreen(Screen):
 
         self.renderer = ClassicRenderer()
         self.start_ms = None
-        self.final_seconds = 0
+        self.final_seconds = 0.0
         self.last_action = None
         self.solver_On = False
         self.solver_next_ms = 0
+        self.result = None
+        self.result_recorded = False
+        self.finished_ms = None
+
+        self.MAX_HISTORY = 200
+        self.undo_stack = []
+        self.redo_stack = []
 
         self.buttons = self.make_buttons()
         self.new_game()
@@ -54,6 +62,7 @@ class GameScreen(Screen):
             ("stats", "Stats", self.app.go_to_stats),
             ("classic", "Classic", lambda: self.set_mode("Classic")),
             ("no_guessing", "No Guessing", lambda: self.set_mode("No Guessing")),
+            ("practice", "Practice", lambda: self.set_mode("Practice")),
             ("beginner", "Beginner", lambda: self.set_preset("Beginner")),
             ("intermediate", "Intermediate", lambda: self.set_preset("Intermediate")),
             ("expert", "Expert", lambda: self.set_preset("Expert")),
@@ -61,6 +70,8 @@ class GameScreen(Screen):
             ("reset", "Reset", self.new_game),
             ("step", "Step", self.step_button_action),
             ("solve", "Solve", self.solve_button_action),
+            ("undo", "Undo", self.undo_action),
+            ("redo", "Redo", self.redo_action),
         ]
         return {
             key: Button(pygame.Rect(0, 0, 0, 0), label, self.font, action, bg, fg, hover)
@@ -82,7 +93,12 @@ class GameScreen(Screen):
             y += side_h + gap
 
         y += 24
-        for key in ("classic", "no_guessing"):
+        for key in ("classic", "no_guessing", "practice"):
+            self.buttons[key].place(pad, y, side_w, side_h)
+            y += side_h + gap
+
+        y += 12
+        for key in ("undo", "redo"):
             self.buttons[key].place(pad, y, side_w, side_h)
             y += side_h + gap
 
@@ -156,10 +172,15 @@ class GameScreen(Screen):
         self.board = Board(width, height, mine_count)
         self.hovered_cell = []
         self.start_ms = None
-        self.final_seconds = 0
+        self.final_seconds = 0.0
+        self.finished_ms = None
+        self.result = None
+        self.result_recorded = False
         self.last_action = None
         self.solver_On = False
         self.dragging = False
+        self.undo_stack.clear()
+        self.redo_stack.clear()
         self.centre_board()
 
     def start_game(self, x, y):
@@ -174,7 +195,10 @@ class GameScreen(Screen):
             return
         self.board.firstClick = False
         self.start_ms = pygame.time.get_ticks()
-        self.final_seconds = 0
+        self.final_seconds = 0.0
+        self.finished_ms = None
+        self.result = None
+        self.result_recorded = False
         self.last_action = None
         self.centre_board()
 
@@ -191,13 +215,16 @@ class GameScreen(Screen):
         if self.solver_On and self.board.state == BoardState.PLAYING:
             now = pygame.time.get_ticks()
             if now >= self.solver_next_ms:
+                history = self.prepare_history()
                 move = find_move(self.board)
                 if move is not None:
                     self.last_action = make_move(self.board, move)
+                self.commit_history(history)
                 self.solver_next_ms = now + 60  # visible, once-per-~16-frames solving
 
         if self.board.state != BoardState.PLAYING:
             self.solver_On = False
+            self.finish_game()
 
         self.hovered_cell = []
         if pygame.mouse.get_pressed()[0]:
@@ -223,7 +250,7 @@ class GameScreen(Screen):
             surface.blit(text, text_rect)
 
         hint = self.small_font.render(
-            "Scroll to zoom  |  Middle-drag to pan  |  R to reset  |  F10 minimize  |  Esc for menu",
+            "Scroll to zoom  |  Middle-drag to pan  |  R to reset  |  Ctrl+Z undo  |  Ctrl+Y redo  |  F10 minimize  |  Esc for menu",
             True, "#666666")
         surface.blit(hint, hint.get_rect(bottomright=(surface.get_width() - 20,
                                                       surface.get_height() - 20)))
@@ -263,6 +290,13 @@ class GameScreen(Screen):
     def handle_key_event(self, event):
         if event.type != pygame.KEYDOWN:
             return False
+        if event.mod & pygame.KMOD_CTRL:
+            if event.key == pygame.K_z:
+                self.redo_action() if event.mod & pygame.KMOD_SHIFT else self.undo_action()
+                return True
+            if event.key == pygame.K_y:
+                self.redo_action()
+                return True
         if event.key == pygame.K_r:
             self.new_game()
             return True
@@ -300,15 +334,19 @@ class GameScreen(Screen):
                 if self.board.firstClick:
                     self.start_game(cell.x, cell.y)
                     return
+                history = self.prepare_history()
                 if cell.revealed:
                     self.board.chord(cell.x, cell.y)
                 elif not cell.flagged:
                     self.board.reveal_check(cell.x, cell.y)
+                self.commit_history(history)
 
         if right_click is not None:
             cell = self.cell_from_position(right_click)
             if cell is not None:
+                history = self.prepare_history()
                 self.board.toggle_flag(cell.x, cell.y)
+                self.commit_history(history)
 
     def handle_button_event(self, event):
         for button in self.buttons.values():
@@ -337,15 +375,87 @@ class GameScreen(Screen):
                 return
 
     # -------------------------------------------------------------------- actions
+    def history_enabled(self):
+        return (
+            self.mode == GameMode.PRACTICE
+            and self.start_ms is not None
+            and not self.board.firstClick
+        )
+
+    def elapsed_ms(self):
+        if self.start_ms is None:
+            return 0
+        end = self.finished_ms if self.finished_ms is not None else pygame.time.get_ticks()
+        return max(0, end - self.start_ms)
+
+    def prepare_history(self):
+        """Snapshot the board before a move, for practice-mode undo."""
+        if not self.history_enabled():
+            return None
+        return (self.board.snapshot(), self.elapsed_ms(), self.board.version)
+
+    def commit_history(self, entry):
+        """Push the snapshot if the move actually changed something."""
+        if entry is None:
+            return
+        snapshot, elapsed, version = entry
+        if self.board.version == version:
+            return
+        self.undo_stack.append((snapshot, elapsed))
+        if len(self.undo_stack) > self.MAX_HISTORY:
+            self.undo_stack.pop(0)
+        self.redo_stack.clear()
+
+    def restore_history(self, snapshot, elapsed):
+        self.board.restore(snapshot)
+        if self.start_ms is not None:
+            self.start_ms = pygame.time.get_ticks() - elapsed
+        self.final_seconds = elapsed / 1000
+        self.finished_ms = None
+        self.result = None
+        self.result_recorded = False
+        self.app.last_result = None
+        self.solver_On = False
+
+    def undo_action(self):
+        if self.mode != GameMode.PRACTICE:
+            self.last_action = "Undo is only available in Practice mode"
+            return
+        if self.board.firstClick or not self.undo_stack:
+            self.last_action = "Nothing to undo"
+            return
+
+        current = (self.board.snapshot(), self.elapsed_ms())
+        snapshot, elapsed = self.undo_stack.pop()
+        self.redo_stack.append(current)
+        self.restore_history(snapshot, elapsed)
+        self.last_action = "Undo"
+
+    def redo_action(self):
+        if self.mode != GameMode.PRACTICE:
+            self.last_action = "Redo is only available in Practice mode"
+            return
+        if not self.redo_stack:
+            self.last_action = "Nothing to redo"
+            return
+
+        current = (self.board.snapshot(), self.elapsed_ms())
+        snapshot, elapsed = self.redo_stack.pop()
+        self.undo_stack.append(current)
+        self.restore_history(snapshot, elapsed)
+        self.last_action = "Redo"
+
     def step_button_action(self):
         if self.board.firstClick:
             self.last_action = "Reveal a tile first"
             return
+        history = self.prepare_history()
         move = find_move(self.board)
         if move is not None:
             self.last_action = make_move(self.board, move)
         else:
             self.last_action = "No safe moves available"
+        self.commit_history(history)
 
     def solve_button_action(self):
         if self.board.firstClick:
@@ -371,9 +481,26 @@ class GameScreen(Screen):
             return FACE_OOH
         return FACE_SMILE
 
+    def finish_game(self):
+        """Build the GameResult once, the moment a game ends."""
+        if self.start_ms is None or self.result_recorded:
+            return
+        if self.board.state == BoardState.PLAYING:
+            return
+
+        self.result_recorded = True
+        self.finished_ms = pygame.time.get_ticks()
+        self.final_seconds = max(0.0, (self.finished_ms - self.start_ms) / 1000)
+
+        self.result = build_result(
+            self.board, GameMode(self.mode), Difficulty(self.preset),
+            self.final_seconds)
+        self.app.on_game_finished(self.result)
+
     def elapsed_seconds(self):
         if self.start_ms is None:
             return 0
+        end = self.finished_ms if self.finished_ms is not None else pygame.time.get_ticks()
         if self.board.state == BoardState.PLAYING:
-            self.final_seconds = (pygame.time.get_ticks() - self.start_ms) // 1000
-        return min(999, self.final_seconds)
+            self.final_seconds = (end - self.start_ms) / 1000
+        return min(999, int(self.final_seconds))

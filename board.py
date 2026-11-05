@@ -74,6 +74,35 @@ class Board:
         self.flagged_count = 0
         self.version += 1
 
+    # --- history support (practice mode undo/redo) ---
+    def snapshot(self):
+        """Capture everything a move can change (mines and numbers are fixed)."""
+        return (
+            self.state,
+            self.firstClick,
+            self.exploded,
+            [[cell.revealed for cell in row] for row in self.board],
+            [[cell.flagged for cell in row] for row in self.board],
+        )
+
+    def restore(self, snapshot):
+        """Restore a snapshot taken by snapshot()."""
+        state, first_click, exploded, revealed, flagged = snapshot
+        self.state = state
+        self.firstClick = first_click
+        self.exploded = exploded
+        self.revealed_safe = 0
+        self.flagged_count = 0
+        for y, row in enumerate(self.board):
+            for x, cell in enumerate(row):
+                cell.revealed = revealed[y][x]
+                cell.flagged = flagged[y][x]
+                if cell.revealed and not cell.mine:
+                    self.revealed_safe += 1
+                if cell.flagged:
+                    self.flagged_count += 1
+        self.version += 1
+
     # returns a list of all neighbouring cells
     def neighbours(self, x, y):
         for dy in (-1, 0, 1):
@@ -86,7 +115,12 @@ class Board:
 
     # generates board with random mine placement and assigns numbers to cells
     def generate_board(self, safe_x, safe_y):
-        safe_cells = {(safe_x, safe_y)}
+        # Keep the first click and its neighbours clear, which gives the
+        # traditional zero-cell opening. On very dense small boards that is
+        # impossible, so fall back to protecting only the clicked cell.
+        safe_cells = {(safe_x, safe_y)} | set(self.neighbours(safe_x, safe_y))
+        if self.width * self.height - len(safe_cells) < self.MineCount:
+            safe_cells = {(safe_x, safe_y)}
 
         possible_positions = [
             (x, y)

@@ -27,8 +27,17 @@ class App:
         self.StatsScreen = StatsScreen(self)  # Create the StatsScreen instance
         self.active_screen = self.MenuScreen
         self.last_Screen = self.MenuScreen
+        self.last_result = None
 
         self.screen_borders = self._borders()
+
+    def on_game_finished(self, result):
+        """Single sink for finished games.
+
+        The database/stats layer will be called from here later; the game
+        screen deliberately knows nothing about storage.
+        """
+        self.last_result = result
 
     def _borders(self):
         width, height = self.screen_size
