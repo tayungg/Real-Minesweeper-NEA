@@ -63,10 +63,7 @@ class App:
         self.settings.save()
 
     def handle_resize(self):
-        """The display surface is resized by SDL automatically, so we only need
-        to pick up the new size and let the active screen re-layout. Calling
-        set_mode() here would recreate the window on every drag event, which
-        makes resizing feel broken (especially on Wayland)."""
+        #gets new size after resizing and repositions elements
         if self.settings["fullscreen"]:
             return
         self.screen = pygame.display.get_surface()
@@ -76,24 +73,27 @@ class App:
         self.active_screen.on_resize()
 
     def check_resize(self):
-        """Poll for a size change in case the platform didn't send an event."""
+       #checks for resize incase event wasnt sent
         if self.screen.get_size() != self.screen_size:
             self.handle_resize()
 
     def minimize(self):
-        """Iconify the window (same as the OS minimize button)."""
+        #iconify window
         if self.screen.get_flags() & pygame.FULLSCREEN:
             return
         try:
             pygame.display.iconify()
         except pygame.error:
-            pass  # some window managers/drivers don't support iconify
+            pass  #justincase
 
+    #quit
     def quit(self):
         self.running = False
 
+
     def handle_global_event(self, event):
-        """App-wide shortcuts and window events. Returns True if consumed."""
+        #handles appwide shortcuts and window events
+        #returns True if consumed
         if event.type in (pygame.VIDEORESIZE, pygame.WINDOWSIZECHANGED, pygame.WINDOWRESIZED):
             self.handle_resize()
             return True
@@ -117,10 +117,12 @@ class App:
                 return True
         return False
 
+    
     def switch_to(self, screen):
         self.active_screen = screen
         screen.on_enter()
 
+    
     def run(self):
         while self.running:
             for event in pygame.event.get():
@@ -131,8 +133,7 @@ class App:
                 else:
                     self.active_screen.handle_event(event)  # passes event handling to the active screen
 
-            # Some platforms/window managers resize the surface without sending
-            # a resize event, so poll it as a fallback.
+            #manual check incase event isnt sent
             self.check_resize()
 
             self.active_screen.update()
@@ -144,6 +145,8 @@ class App:
 
         pygame.quit()
 
+
+    #switch screens
     def go_to_menu(self):
         self.last_Screen = self.active_screen
         self.switch_to(self.MenuScreen)

@@ -1,17 +1,18 @@
+
 # config.py
-from enum import StrEnum
+from enum import Enum
 
 from generators import classic, no_guessing
 
 
-class Difficulty(StrEnum):
+class Difficulty(str, Enum):
     BEGINNER = "Beginner"
     INTERMEDIATE = "Intermediate"
     EXPERT = "Expert"
     CUSTOM = "Custom"
 
 
-class GameMode(StrEnum):
+class GameMode(str, Enum):
     CLASSIC = "Classic"
     NO_GUESSING = "No Guessing"
     PRACTICE = "Practice"
@@ -32,6 +33,5 @@ PRESETS = {
 GAMEMODES = {
     GameMode.CLASSIC:     classic.generate,
     GameMode.NO_GUESSING: no_guessing.generate,
-    # Practice uses normal random boards; it only adds undo/redo and hints.
     GameMode.PRACTICE:    classic.generate,
 }

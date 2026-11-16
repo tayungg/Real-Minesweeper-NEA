@@ -76,7 +76,7 @@ class Board:
 
     # --- history support (practice mode undo/redo) ---
     def snapshot(self):
-        """Capture everything a move can change (mines and numbers are fixed)."""
+        #captures changed made 
         return (
             self.state,
             self.firstClick,

@@ -10,7 +10,7 @@ from screens.button import Button
 
 
 class GameScreen(Screen):
-    """Pygame presentation and input controller for a Minesweeper board."""
+    #pygame visual representation and input contrller for minesweeper board
 
     MIN_CELL_SIZE = 16
     MAX_CELL_SIZE = 64
@@ -53,7 +53,7 @@ class GameScreen(Screen):
         self.layout()
         self.applied_settings = self.settings_snapshot()
 
-    # ------------------------------------------------------------------ buttons
+    # ---------------------------------------------- buttons --------
     def make_buttons(self):
         bg, fg, hover = "#1A1A1A", "#FFFFFF", "#303030"
         specs = [
@@ -79,7 +79,7 @@ class GameScreen(Screen):
         }
 
     def layout(self):
-        """Recalculate every widget position for the current window size."""
+        #recalculates all object positions depending on window sizes
         width, height = self.app.screen.get_size()
         pad = max(8, min(16, width // 80))
         gap = 8
@@ -102,7 +102,8 @@ class GameScreen(Screen):
             self.buttons[key].place(pad, y, side_w, side_h)
             y += side_h + gap
 
-        # difficulty presets, centred at the top; shrink them on narrow windows
+        # difficulty presets, centred at the top
+        #shrink if narrow
         preset_keys = ("beginner", "intermediate", "expert", "custom")
         available = width - 2 * pad - 2 * side_w - 3 * gap
         preset_w = max(60, min(112, available // len(preset_keys)))
@@ -184,7 +185,7 @@ class GameScreen(Screen):
         self.centre_board()
 
     def start_game(self, x, y):
-        """Generate the board on the first click so it is always safe."""
+        #generates the board only on the first click so it is always safe
         width, height, mine_count = self.get_preset(self.preset)
         generator = GAMEMODES[self.mode]
         try:
@@ -202,15 +203,18 @@ class GameScreen(Screen):
         self.last_action = None
         self.centre_board()
 
+    #
     def handle_first_click(self, x, y):
         self.start_game(x, y)
 
+    #
     def cell_from_position(self, pos):
         return self.renderer.cell_at(self.board, pos, self.board_offset, self.ui_scale)
 
     def face_clicked(self, pos):
         return self.renderer.face_hit(self.board, pos, self.board_offset, self.ui_scale)
 
+    #
     def update(self):
         if self.solver_On and self.board.state == BoardState.PLAYING:
             now = pygame.time.get_ticks()
@@ -249,11 +253,11 @@ class GameScreen(Screen):
             text_rect = text.get_rect(bottomleft=(20, surface.get_height() - 20))
             surface.blit(text, text_rect)
 
-        hint = self.small_font.render(
-            "Scroll to zoom  |  Middle-drag to pan  |  R to reset  |  Ctrl+Z undo  |  Ctrl+Y redo  |  F10 minimize  |  Esc for menu",
-            True, "#666666")
-        surface.blit(hint, hint.get_rect(bottomright=(surface.get_width() - 20,
-                                                      surface.get_height() - 20)))
+        #hint = self.small_font.render(
+            #"Scroll to zoom  |  Middle-drag to pan  |  R to reset  |  Ctrl+Z undo  |  Ctrl+Y redo  |  F10 minimize  |  Esc for menu",
+            #True, "#666666")
+        #surface.blit(hint, hint.get_rect(bottomright=(surface.get_width() - 20,
+                                                      #surface.get_height() - 20)))
 
         self.renderer.draw(surface, self.board, self.board_offset, self.ui_scale,
                            self.elapsed_seconds(), self.face_state(), self.hovered_cell)

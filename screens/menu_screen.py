@@ -61,7 +61,7 @@ class MenuScreen(Screen):
 
     def draw(self, surface):
         title = self.title_font.render("MINESWEEPER", True, "white")
-        subtitle = self.font.render("think before you click", True, "#888888")
+        subtitle = self.font.render("aaaaaaaaaaaaa4325gq", True, "red")
         surface.blit(title, title.get_rect(center=self.title_center))
         surface.blit(subtitle, subtitle.get_rect(center=self.subtitle_center))
 
