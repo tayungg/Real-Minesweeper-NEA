@@ -1,14 +1,37 @@
+
 # config.py
+from enum import Enum
+
 from generators import classic, no_guessing
 
+
+class Difficulty(str, Enum):
+    BEGINNER = "Beginner"
+    INTERMEDIATE = "Intermediate"
+    EXPERT = "Expert"
+    CUSTOM = "Custom"
+
+
+class GameMode(str, Enum):
+    CLASSIC = "Classic"
+    NO_GUESSING = "No Guessing"
+    PRACTICE = "Practice"
+
+
+DIFFICULTIES = tuple(d.value for d in Difficulty)
+GAME_MODES = tuple(m.value for m in GameMode)
+
+# Practice mode is for learning and should not write competitive statistics.
+TRACKED_GAME_MODES = (GameMode.CLASSIC, GameMode.NO_GUESSING)
+
 PRESETS = {
-    "Beginner":     (9, 9, 10),
-    "Intermediate": (16, 16, 40),
-    "Expert":       (30, 16, 99),
+    Difficulty.BEGINNER:     (9, 9, 10),
+    Difficulty.INTERMEDIATE: (16, 16, 40),
+    Difficulty.EXPERT:       (30, 16, 99),
 }
 
-
 GAMEMODES = {
-    "Classic":      classic.generate,
-    "No Guessing":  no_guessing.generate,
+    GameMode.CLASSIC:     classic.generate,
+    GameMode.NO_GUESSING: no_guessing.generate,
+    GameMode.PRACTICE:    classic.generate,
 }

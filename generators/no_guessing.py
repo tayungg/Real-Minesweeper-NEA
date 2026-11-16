@@ -34,3 +34,15 @@ def generate(width, height, mine_count, x, y):
 
     # Couldn't find one within 100 attempts
     return board
+
+
+def generate(width, height, mine_count, x, y):
+	vesrion = 0
+	board = Board(width, height, mine_count)
+	board.check_firstclick(x,y)
+	original_copy = solvable_copy = test_copy = deepcopy(board)
+
+	while test_copy.state == BoardState.PLAYING:
+		move = find_move(test_copy)
+		if move		
+		

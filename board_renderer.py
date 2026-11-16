@@ -1,14 +1,9 @@
-"""Draws the classic Windows Minesweeper panel (border, LED counters, face, board)
-from individual sprite files in assets/. Also does the click hit-testing for it.
+"""draws board and surroundg things+
 
-The panel is drawn at native size (cells are 16x16 px) and then scaled, so the
-layout stays pixel-exact at any scale.
+drawn at 16x16 then scaled
 
-The native panel and its scaled copy are cached and only rebuilt when something
-visible changes (board version, timer second, face, pressed cells or scale),
-which keeps large boards smooth instead of rescaling the whole panel every frame.
 
-Expected files in assets/:
+expected files in assets/:
     clock_0.png ... clock_9.png, clock_-.png, clock_blank.png   (13x23)
     face_smile.png, face_pressed.png, face_ooh.png,
     face_cool.png, face_dead.png                                (24x24)
@@ -26,7 +21,7 @@ WHITE = (255, 255, 255)
 GREY = (192, 192, 192)
 DARK = (128, 128, 128)
 
-CELL = 16
+CELL = 4
 BOARD_X, BOARD_Y = 12, 55      # top-left of the first cell on the native panel
 
 FACE_SMILE, FACE_PRESSED, FACE_OOH, FACE_COOL, FACE_DEAD = range(5)
