@@ -1,3 +1,5 @@
+# app.py
+# owns the pygame window, the main loop and which screen is active
 import pygame
 
 from screens.menu_screen import MenuScreen
@@ -26,7 +28,7 @@ class App:
         self.SettingsScreen = SettingsScreen(self)  # Create the SettingsScreen instance
         self.StatsScreen = StatsScreen(self)  # Create the StatsScreen instance
         self.active_screen = self.MenuScreen
-        self.last_Screen = self.MenuScreen
+        self.last_Screen = self.MenuScreen  # used by go_back()
         self.last_result = None
 
         self.screen_borders = self._borders()
@@ -40,6 +42,7 @@ class App:
         self.last_result = result
 
     def _borders(self):
+        # handy named edges of the window, grabbed by screens that clamp things
         width, height = self.screen_size
         return {"top": 0, "bottom": height, "left": 0, "right": width}
 
@@ -54,6 +57,7 @@ class App:
         return self.screen
 
     def on_setting_changed(self, key):
+        # fullscreen is the only setting that needs to rebuild the display
         if key == "fullscreen":
             is_full = bool(self.screen.get_flags() & pygame.FULLSCREEN)
             if is_full != bool(self.settings["fullscreen"]):
@@ -119,11 +123,13 @@ class App:
 
     
     def switch_to(self, screen):
+        # swap active screen and let it recompute its layout
         self.active_screen = screen
         screen.on_enter()
 
     
     def run(self):
+        # main loop: events -> update -> draw -> tick
         while self.running:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
@@ -148,6 +154,7 @@ class App:
 
     #switch screens
     def go_to_menu(self):
+        # remember where we came from so go_back works
         self.last_Screen = self.active_screen
         self.switch_to(self.MenuScreen)
 
@@ -164,4 +171,5 @@ class App:
         self.switch_to(self.GameScreen)
 
     def go_back(self):
+        # straight back to whatever screen we were on last
         self.switch_to(self.last_Screen)

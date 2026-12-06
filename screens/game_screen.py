@@ -1,8 +1,9 @@
 import pygame
 
+# game screen = the actual minesweeper board plus all its side controls
 from board import Board, BoardState
 from board_renderer import ClassicRenderer, CELL, FACE_SMILE, FACE_OOH, FACE_COOL, FACE_DEAD
-from config import PRESETS, GAMEMODES, Difficulty, GameMode
+from config import PRESETS, GAMEMODES, Difficulty, GameMode, TRACKED_GAME_MODES
 from csp_solver import find_move, make_move
 from results import build_result
 from screens.base_screen import Screen
@@ -16,7 +17,7 @@ class GameScreen(Screen):
     MAX_CELL_SIZE = 64
     BOARD_TOP = 150
 
-    def __init__(self, app, preset="Beginner", mode="Classic", cell_size=None, scale=1.0):
+    def __init__(self, app, preset="Beginner", mode="Practice", cell_size=None, scale=1.0):
         super().__init__(app)
         self.settings = app.settings
         self.cell_size = cell_size or self.settings["cell_size"]
@@ -29,21 +30,27 @@ class GameScreen(Screen):
         self.font = pygame.font.Font(None, 28)
         self.small_font = pygame.font.Font(None, 22)
         self.banner_font = pygame.font.Font(None, 48)
-        self.hovered_cell = []
+        self.hovered_cell = []  # cells drawn in the pressed/hover style
         self.dragging = False
         self.drag_start = None
         self.board_start = None
 
+        # track both buttons so left+right can chord without also flagging
+        self.left_down = False
+        self.right_down = False
+        self.chord_fired = False
+
         self.renderer = ClassicRenderer()
-        self.start_ms = None
+        self.start_ms = None  # timer starts on first click
         self.final_seconds = 0.0
-        self.last_action = None
+        self.last_action = None  # little status line at the bottom
         self.solver_On = False
         self.solver_next_ms = 0
         self.result = None
         self.result_recorded = False
         self.finished_ms = None
 
+        # practice mode history, capped so it cant grow forever
         self.MAX_HISTORY = 200
         self.undo_stack = []
         self.redo_stack = []
@@ -55,6 +62,7 @@ class GameScreen(Screen):
 
     # ---------------------------------------------- buttons --------
     def make_buttons(self):
+        # every button is built from (key, label, action) so layout can find it
         bg, fg, hover = "#1A1A1A", "#FFFFFF", "#303030"
         specs = [
             ("menu", "Menu", self.app.go_to_menu),
@@ -63,6 +71,7 @@ class GameScreen(Screen):
             ("classic", "Classic", lambda: self.set_mode("Classic")),
             ("no_guessing", "No Guessing", lambda: self.set_mode("No Guessing")),
             ("practice", "Practice", lambda: self.set_mode("Practice")),
+            ("puzzle", "Puzzle", lambda: self.set_mode("Puzzle")),
             ("beginner", "Beginner", lambda: self.set_preset("Beginner")),
             ("intermediate", "Intermediate", lambda: self.set_preset("Intermediate")),
             ("expert", "Expert", lambda: self.set_preset("Expert")),
@@ -83,7 +92,7 @@ class GameScreen(Screen):
         width, height = self.app.screen.get_size()
         pad = max(8, min(16, width // 80))
         gap = 8
-        side_w = max(90, min(150, width // 8))
+        side_w = max(90, min(150, width // 8))  # sidebar shrinks on small windows
         side_h = 36 if height >= 560 else 32
 
         # left sidebar
@@ -93,7 +102,7 @@ class GameScreen(Screen):
             y += side_h + gap
 
         y += 24
-        for key in ("classic", "no_guessing", "practice"):
+        for key in ("classic", "no_guessing", "practice", "puzzle"):
             self.buttons[key].place(pad, y, side_w, side_h)
             y += side_h + gap
 
@@ -125,15 +134,18 @@ class GameScreen(Screen):
 
     def update_scale(self):
         """Scale the board so it fits the window, then apply the user's zoom."""
+        # fit = how much the native panel can grow without clipping
         width, height = self.app.screen.get_size()
         native_w, native_h = self.renderer.native_size(self.board.width, self.board.height)
         available_w = max(120, width - 32)
         available_h = max(120, height - self.BOARD_TOP - 32)
         fit = min(available_w / native_w, available_h / native_h)
-        self._scale = max(0.1, min(fit * self.zoom, 4.0))
+        # zoom is the user's cell size; never scale past what fits the window
+        self._scale = max(0.1, min(self.zoom, fit, 4.0))
 
     @property
     def ui_scale(self):
+        # single place the renderer/hit-testing get the current scale from
         return self._scale
 
     # --------------------------------------------------------------- game state
@@ -144,6 +156,7 @@ class GameScreen(Screen):
         return PRESETS[name]
 
     def settings_snapshot(self):
+        # only the settings that affect the board, compared in on_enter()
         return (self.settings["cell_size"], self.settings.custom_board())
 
     def on_enter(self):
@@ -161,14 +174,17 @@ class GameScreen(Screen):
         self.layout()
 
     def on_resize(self):
+        # window changed size, everything needs re-placing
         self.layout()
 
     def centre_board(self):
+        # resize-aware centring, called after any change to board/zoom/window
         self.update_scale()
         self.board_offset = self.renderer.centred_offset(
             self.board, self.ui_scale, self.app.screen.get_width(), top=self.BOARD_TOP)
 
     def new_game(self):
+        # fresh board from the selected preset, wipes timer/history/results
         width, height, mine_count = self.get_preset(self.preset)
         self.board = Board(width, height, mine_count)
         self.hovered_cell = []
@@ -191,8 +207,10 @@ class GameScreen(Screen):
         try:
             self.board = generator(width, height, mine_count, x, y)
         except ValueError as error:
-            self.last_action = str(error)
+            # generation failed (e.g. no-guessing ran out of attempts).
+            # reset first, then keep the message so new_game() doesnt wipe it
             self.new_game()
+            self.last_action = str(error)
             return
         self.board.firstClick = False
         self.start_ms = pygame.time.get_ticks()
@@ -205,17 +223,21 @@ class GameScreen(Screen):
 
     #
     def handle_first_click(self, x, y):
+        # kept for older callers, start_game does the actual work now
         self.start_game(x, y)
 
     #
     def cell_from_position(self, pos):
+        # screen pixel -> cell, delegating the maths to the renderer
         return self.renderer.cell_at(self.board, pos, self.board_offset, self.ui_scale)
 
     def face_clicked(self, pos):
+        # clicking the smiley resets, so screens need to know its hitbox
         return self.renderer.face_hit(self.board, pos, self.board_offset, self.ui_scale)
 
     #
     def update(self):
+        # auto-solve runs at most once every ~60ms so it looks like playing
         if self.solver_On and self.board.state == BoardState.PLAYING:
             now = pygame.time.get_ticks()
             if now >= self.solver_next_ms:
@@ -226,10 +248,12 @@ class GameScreen(Screen):
                 self.commit_history(history)
                 self.solver_next_ms = now + 60  # visible, once-per-~16-frames solving
 
+        # once the game is over, stop the solver and record the result once
         if self.board.state != BoardState.PLAYING:
             self.solver_On = False
             self.finish_game()
 
+        # hover/press preview: show the cell under the mouse, or the chord set
         self.hovered_cell = []
         if pygame.mouse.get_pressed()[0]:
             cell = self.cell_from_position(pygame.mouse.get_pos())
@@ -244,6 +268,7 @@ class GameScreen(Screen):
 
     # ------------------------------------------------------------------- drawing
     def draw(self, surface):
+        # highlight whichever preset/mode buttons are currently selected
         selected = {self.preset, self.mode}
         for button in self.buttons.values():
             button.draw(surface, selected=button.label in selected)
@@ -263,6 +288,7 @@ class GameScreen(Screen):
                            self.elapsed_seconds(), self.face_state(), self.hovered_cell)
 
         if self.board.state in (BoardState.LOST, BoardState.WON):
+            # win/lose banner over the top of the board
             won = self.board.state == BoardState.WON
             text = "You won!" if won else "Game over."
             colour = "green" if won else "red"
@@ -270,6 +296,7 @@ class GameScreen(Screen):
             surface.blit(banner, banner.get_rect(center=(surface.get_width() // 2, 90)))
 
     def move_board(self, dx, dy):
+        # middle-drag panning, clamped so the board cant be dragged fully away
         x = self.board_offset[0] + dx
         y = self.board_offset[1] + dy
 
@@ -282,6 +309,7 @@ class GameScreen(Screen):
 
     # ------------------------------------------------------------- event handling
     def handle_event(self, event):
+        # try each handler in order, first one that consumes the event wins
         if self.handle_zoom_event(event):
             return
         if self.handle_button_event(event):
@@ -292,6 +320,7 @@ class GameScreen(Screen):
         self.handle_board_event(event)
 
     def handle_key_event(self, event):
+        # ctrl+z undo, ctrl+shift+z / ctrl+y redo, r reset
         if event.type != pygame.KEYDOWN:
             return False
         if event.mod & pygame.KMOD_CTRL:
@@ -307,6 +336,7 @@ class GameScreen(Screen):
         return False
 
     def handle_zoom_event(self, event):
+        # mouse wheel changes cell size, shift makes it 2x faster
         if event.type != pygame.MOUSEWHEEL:
             return False
         step = 4 if pygame.key.get_mods() & pygame.KMOD_SHIFT else 2
@@ -323,29 +353,67 @@ class GameScreen(Screen):
         return True
 
     def handle_board_event(self, event):
-        if event.type != pygame.MOUSEBUTTONUP:
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            self.handle_board_button_down(event)
+        elif event.type == pygame.MOUSEBUTTONUP:
+            self.handle_board_button_up(event)
+
+    def handle_board_button_down(self, event):
+        # remember which buttons are held, and chord if both go down together
+        if event.button == 1:
+            self.left_down = True
+        elif event.button == 3:
+            self.right_down = True
+        else:
+            return
+
+        if not (self.left_down and self.right_down):
+            return
+        if self.board.state != BoardState.PLAYING or self.board.firstClick:
+            return
+
+        cell = self.cell_from_position(event.pos)
+        if cell is not None and cell.revealed and cell.number > 0:
+            history = self.prepare_history()
+            self.board.chord(cell.x, cell.y)
+            self.commit_history(history)
+            self.chord_fired = True
+
+    def handle_board_button_up(self, event):
+        if event.button == 1:
+            self.left_down = False
+        elif event.button == 3:
+            self.right_down = False
+        else:
+            return
+
+        # if a chord just happened, swallow the release of both buttons
+        if self.chord_fired:
+            if not self.left_down and not self.right_down:
+                self.chord_fired = False
             return
 
         left_click = event.pos if event.button == 1 else None
         right_click = event.pos if event.button == 3 else None
 
         if self.board.state != BoardState.PLAYING:
-            return
+            return  # dead board, clicks do nothing
 
         if left_click is not None:
             cell = self.cell_from_position(left_click)
             if cell is not None:
                 if self.board.firstClick:
-                    self.start_game(cell.x, cell.y)
+                    self.start_game(cell.x, cell.y)  # first click generates the board
                     return
                 history = self.prepare_history()
                 if cell.revealed:
-                    self.board.chord(cell.x, cell.y)
+                    self.board.chord(cell.x, cell.y)  # click a number to chord
                 elif not cell.flagged:
                     self.board.reveal_check(cell.x, cell.y)
                 self.commit_history(history)
 
         if right_click is not None:
+            # right click toggles a flag
             cell = self.cell_from_position(right_click)
             if cell is not None:
                 history = self.prepare_history()
@@ -353,6 +421,7 @@ class GameScreen(Screen):
                 self.commit_history(history)
 
     def handle_button_event(self, event):
+        # buttons first, then the smiley (clicking it starts a new game)
         for button in self.buttons.values():
             if button.handle_event(event):
                 return True
@@ -362,6 +431,7 @@ class GameScreen(Screen):
         return False
 
     def handle_drag_event(self, event):
+        # middle mouse (button 2) drags the board around
         if event.type == pygame.MOUSEMOTION:
             if self.dragging:
                 self.move_board(event.rel[0], event.rel[1])
@@ -380,6 +450,7 @@ class GameScreen(Screen):
 
     # -------------------------------------------------------------------- actions
     def history_enabled(self):
+        # undo/redo only makes sense in practice mode, after the board started
         return (
             self.mode == GameMode.PRACTICE
             and self.start_ms is not None
@@ -387,6 +458,7 @@ class GameScreen(Screen):
         )
 
     def elapsed_ms(self):
+        # freeze at finished_ms once the game is over
         if self.start_ms is None:
             return 0
         end = self.finished_ms if self.finished_ms is not None else pygame.time.get_ticks()
@@ -411,6 +483,7 @@ class GameScreen(Screen):
         self.redo_stack.clear()
 
     def restore_history(self, snapshot, elapsed):
+        # put the board back and shift the timer back to the saved moment
         self.board.restore(snapshot)
         if self.start_ms is not None:
             self.start_ms = pygame.time.get_ticks() - elapsed
@@ -419,7 +492,7 @@ class GameScreen(Screen):
         self.result = None
         self.result_recorded = False
         self.app.last_result = None
-        self.solver_On = False
+        self.solver_On = False  # undo shouldnt keep auto-solving
 
     def undo_action(self):
         if self.mode != GameMode.PRACTICE:
@@ -429,6 +502,7 @@ class GameScreen(Screen):
             self.last_action = "Nothing to undo"
             return
 
+        # current state goes on the redo stack before we step back
         current = (self.board.snapshot(), self.elapsed_ms())
         snapshot, elapsed = self.undo_stack.pop()
         self.redo_stack.append(current)
@@ -450,6 +524,7 @@ class GameScreen(Screen):
         self.last_action = "Redo"
 
     def step_button_action(self):
+        # one solver move at a time, useful for watching the solver think
         if self.board.firstClick:
             self.last_action = "Reveal a tile first"
             return
@@ -462,6 +537,7 @@ class GameScreen(Screen):
         self.commit_history(history)
 
     def solve_button_action(self):
+        # toggles the continuous auto-solver in update()
         if self.board.firstClick:
             self.last_action = "Reveal a tile first"
             return
@@ -469,14 +545,17 @@ class GameScreen(Screen):
         self.solver_next_ms = 0
 
     def set_preset(self, preset):
+        # switching difficulty always starts a fresh game
         self.preset = preset
         self.new_game()
 
     def set_mode(self, mode):
+        # switching mode also resets, since rules change
         self.mode = mode
         self.new_game()
 
     def face_state(self):
+        # pick the smiley sprite for the current situation
         if self.board.state == BoardState.WON:
             return FACE_COOL
         if self.board.state == BoardState.LOST:
@@ -487,6 +566,7 @@ class GameScreen(Screen):
 
     def finish_game(self):
         """Build the GameResult once, the moment a game ends."""
+        # guard against being called every frame after the game ends
         if self.start_ms is None or self.result_recorded:
             return
         if self.board.state == BoardState.PLAYING:
@@ -496,12 +576,17 @@ class GameScreen(Screen):
         self.finished_ms = pygame.time.get_ticks()
         self.final_seconds = max(0.0, (self.finished_ms - self.start_ms) / 1000)
 
+        # hand the result to the app, storage will hook in there later
         self.result = build_result(
             self.board, GameMode(self.mode), Difficulty(self.preset),
             self.final_seconds)
-        self.app.on_game_finished(self.result)
+
+        # only competitive modes write to stats, practice/puzzle are recreational
+        if GameMode(self.mode) in TRACKED_GAME_MODES:
+            self.app.on_game_finished(self.result)
 
     def elapsed_seconds(self):
+        # timer display value, capped at 999 to match the 3 digit counter
         if self.start_ms is None:
             return 0
         end = self.finished_ms if self.finished_ms is not None else pygame.time.get_ticks()

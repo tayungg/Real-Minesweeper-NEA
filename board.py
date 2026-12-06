@@ -1,8 +1,11 @@
+# board.py
+# core minesweeper logic. no pygame in here so it can run headless for tests
 import random
 from enum import Enum, auto
 
 
 class BoardState(Enum):
+    # current status of the game, screens/renderer check this
     PLAYING = auto()
     WON = auto()
     LOST = auto()
@@ -13,9 +16,10 @@ class Cell:
     __slots__ = ("x", "y", "number", "mine", "revealed", "flagged")
 
     def __init__(self, x, y):
+        # coords kept as ints so hit-testing maths stays clean
         self.x = int(x)
         self.y = int(y)
-        self.number = 0
+        self.number = 0  # adjacent mine count, 0 = empty tile
         self.mine = False
         self.revealed = False
         self.flagged = False
@@ -40,7 +44,8 @@ class Board:
         self.width = width
         self.height = height
         self.state = BoardState.PLAYING
-        self.MineCount = mine_count
+        self.MineCount = mine_count  # capitalised because older code still reads it
+        # grid is indexed [y][x] so rows are easy to loop over
         self.board = [
             [Cell(x, y) for x in range(width)]
             for y in range(height)
@@ -87,6 +92,7 @@ class Board:
 
     def restore(self, snapshot):
         """Restore a snapshot taken by snapshot()."""
+        # unpack the tuple back into board fields, then recount the counters
         state, first_click, exploded, revealed, flagged = snapshot
         self.state = state
         self.firstClick = first_click
@@ -114,13 +120,16 @@ class Board:
                     yield nx, ny
 
     # generates board with random mine placement and assigns numbers to cells
-    def generate_board(self, safe_x, safe_y):
-        # Keep the first click and its neighbours clear, which gives the
-        # traditional zero-cell opening. On very dense small boards that is
-        # impossible, so fall back to protecting only the clicked cell.
-        safe_cells = {(safe_x, safe_y)} | set(self.neighbours(safe_x, safe_y))
-        if self.width * self.height - len(safe_cells) < self.MineCount:
-            safe_cells = {(safe_x, safe_y)}
+    def generate_board(self, safe_x, safe_y, safe_area=False):
+        # safe_area=False (classic): only the clicked cell is guaranteed safe.
+        # safe_area=True (practice/no-guessing): clear the neighbours too, which
+        # gives the traditional zero-cell opening. On very dense small boards
+        # that is impossible, so fall back to protecting only the clicked cell.
+        safe_cells = {(safe_x, safe_y)}
+        if safe_area:
+            safe_cells |= set(self.neighbours(safe_x, safe_y))
+            if self.width * self.height - len(safe_cells) < self.MineCount:
+                safe_cells = {(safe_x, safe_y)}
 
         possible_positions = [
             (x, y)
@@ -152,6 +161,7 @@ class Board:
 
     # returns cell at given coords
     def cell_at(self, x, y):
+        # bounds check so callers can pass mouse coords without crashing
         if 0 <= x < self.width and 0 <= y < self.height:
             return self.board[y][x]
         return None
@@ -163,8 +173,9 @@ class Board:
         if cell is None or cell.revealed or cell.flagged:
             return None
         if cell.mine:
-            return cell
+            return cell  # caller (reveal_check) handles the boom
 
+        # flood fill: zero cells push their neighbours, numbered cells stop it
         stack = [(x, y)]
         changed = False
         while stack:
@@ -186,6 +197,7 @@ class Board:
     def reveal_check(self, x, y):
         hit = self.reveal(x, y)
         if hit is not None and hit.mine:
+            # remember where we died so the renderer can show the red mine
             self.exploded = (hit.x, hit.y)
             self.reveal_mines()
             self.state = BoardState.LOST
@@ -203,7 +215,7 @@ class Board:
     # toggles flagged state of cell
     def toggle_flag(self, x, y):
         cell = self.cell_at(x, y)
-        if cell is None or cell.revealed:
+        if cell is None or cell.revealed:  # cant flag whats already open
             return False
         cell.flagged = not cell.flagged
         self.flagged_count += 1 if cell.flagged else -1
@@ -212,6 +224,7 @@ class Board:
 
     # prints text representation of board, for terminal testing
     def show_board(self):
+        # F = flag, . = hidden, M = mine, otherwise the number
         for row in self.board:
             print(" ".join(
                 "F" if cell.flagged else
@@ -233,22 +246,23 @@ class Board:
 
     # ensures a safe first click
     # relocates mines if first click is a mine
-    def check_firstclick(self, x, y):
+    def check_firstclick(self, x, y, safe_area=False):
+        # safe_area is passed through so each mode can pick its own opening
         if self.firstClick:
-            self.generate_board(x, y)
+            self.generate_board(x, y, safe_area=safe_area)
             self.reveal_check(x, y)
             self.firstClick = False
 
     # solver tester thing
     def autostart(self):
-        self.check_firstclick(0, 0)
+        self.check_firstclick(0, 0, safe_area=True)
 
     # chord function, reveals all surrounding cells
     # if number of neighbouring flagged cells = number of mines around cell
     def chord(self, x, y):
         cell = self.cell_at(x, y)
         if cell is None or not cell.revealed or cell.number == 0:
-            return
+            return  # only numbered, already-revealed tiles can chord
 
         flagged_count = 0
         for nx, ny in self.neighbours(x, y):

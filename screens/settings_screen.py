@@ -12,6 +12,7 @@ CONTENT_W = 620
 
 
 class SettingsScreen(Screen):
+    # builds itself from settings.SCHEMA, so new settings need no changes here
     def __init__(self, app):
         super().__init__(app)
         self.settings = app.settings
@@ -22,6 +23,7 @@ class SettingsScreen(Screen):
         self.headers = []   # (text, y)
         y = 0
         section = None
+        # walk the schema, inserting a header whenever the section changes
         for s in SCHEMA:
             if s.section != section:
                 section = s.section
@@ -35,6 +37,7 @@ class SettingsScreen(Screen):
         self.layout()
 
     def make_controls(self, s):
+        # toggles get one on/off button, steppers get a - and a +
         if s.kind == "toggle":
             return [Button(pygame.Rect(0, 0, 0, 0), "", self.font,
                            lambda s=s: self.change(s.key, not self.settings[s.key]),
@@ -47,6 +50,7 @@ class SettingsScreen(Screen):
         ]
 
     def layout(self):
+        # keep the label/value rows centred, controls right-aligned
         width, height = self.app.screen.get_size()
         content_w = max(280, min(CONTENT_W, width - 40))
         self.label_x = (width - content_w) // 2
@@ -69,10 +73,12 @@ class SettingsScreen(Screen):
         self.change(s.key, self.settings[s.key] + direction * s.step * multiplier)
 
     def change(self, key, value):
+        # settings handles clamping/validation, then the app reacts (fullscreen etc)
         self.settings.set(key, value)
         self.app.on_setting_changed(key)
 
     def handle_event(self, event):
+        # back button first so it cant be blocked by a row control
         if event.type != pygame.MOUSEBUTTONUP or event.button != 1:
             return
         if self.back_button.handle_event(event):
@@ -83,6 +89,7 @@ class SettingsScreen(Screen):
                     return
 
     def draw(self, surface):
+        # title then section headers then each setting row
         title = self.font.render("Settings", True, FG)
         surface.blit(title, title.get_rect(center=(surface.get_width() // 2, 55)))
 

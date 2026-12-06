@@ -1,48 +1,37 @@
-from copy import deepcopy
-
+# no guessing mode: keeps regenerating until the solver can finish without a guess
 from board import Board, BoardState
 from csp_solver import find_move, make_move
 
+MAX_ATTEMPTS = 100
+
 
 def generate(width, height, mine_count, x, y):
 
-    for i in range(100):
+    # try up to MAX_ATTEMPTS random boards, return the first one the solver can clear
+    for _ in range(MAX_ATTEMPTS):
 
-        # Create a random board
         board = Board(width, height, mine_count)
 
-        # Simulate the first click
-        board.check_firstclick(x, y)
+        # simulate the first click, giving it the bigger safe opening
+        board.check_firstclick(x, y, safe_area=True)
 
-        # Copy the board AFTER the first click
-        test_copy = deepcopy(board)
+        # remember the post-first-click state, then solve on the same board.
+        # restoring is much cheaper than deepcopy-ing the whole grid each try
+        snapshot = board.snapshot()
 
-        # Try to solve the rest without guessing
-        while test_copy.state == BoardState.PLAYING:
-
-            move = find_move(test_copy)
-
+        # try to solve the rest without guessing
+        while board.state == BoardState.PLAYING:
+            move = find_move(board)
             if move is None or move[0] == "guess":
-                break
+                break  # dead end, roll a new board
+            make_move(board, move)
 
-            make_move(test_copy, move)
+        solved = board.state == BoardState.WON
+        board.restore(snapshot)
 
-        # If solver managed to win without guessing,
-        # return the original board
-        if test_copy.state == BoardState.WON:
+        # if the solver managed to win without guessing, hand back the board
+        if solved:
             return board
 
-    # Couldn't find one within 100 attempts
-    return board
-
-
-def generate(width, height, mine_count, x, y):
-	vesrion = 0
-	board = Board(width, height, mine_count)
-	board.check_firstclick(x,y)
-	original_copy = solvable_copy = test_copy = deepcopy(board)
-
-	while test_copy.state == BoardState.PLAYING:
-		move = find_move(test_copy)
-		if move		
-		
+    # no valid board found, let the game screen show a message and retry
+    raise ValueError("Could not generate a no-guessing board, try again")

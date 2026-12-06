@@ -11,6 +11,9 @@
 #constraints are tuples of (set of hidden neighbouring cell coords, number of mines remaining) for each revealed cell
 import random
 
+# NOTE: solver only does the trivial rules + simple subgroup subtraction for now.
+# rules 5 (full csp) and 6 (probabilities) from the list above are still todo.
+
 
 def build_constraints(board):
     constraints = []

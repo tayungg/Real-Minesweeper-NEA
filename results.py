@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class GameResult:
+    # frozen so a finished game's stats cant be edited after the fact
     mode: GameMode
     difficulty: Difficulty
     won: bool
@@ -33,12 +34,14 @@ class GameResult:
         This is the simplest useful efficiency measure. It can later be
         replaced with 3BV/s without changing callers.
         """
+        # max(..., 1.0) stops a divide by zero on instant/0s results
         return self.revealed / max(self.seconds, 1.0)
 
 
 def build_result(board: "Board", mode: GameMode, difficulty: Difficulty,
                  seconds: float) -> GameResult:
     """Snapshot a finished board into a GameResult."""
+    # copy everything out of the board now, the board may be reset later
     return GameResult(
         mode=GameMode(mode),
         difficulty=Difficulty(difficulty),

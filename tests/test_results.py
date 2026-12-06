@@ -17,6 +17,7 @@ from results import build_result
 
 
 class GameResultTests(unittest.TestCase):
+    # checks the result object copies board data correctly
     def test_build_result_snapshots_board(self):
         board = Board(9, 9, 10)
         board.generate_board(4, 4)
@@ -35,6 +36,7 @@ class GameResultTests(unittest.TestCase):
         self.assertEqual(result.mine_count, 10)
 
     def test_efficiency_never_divides_by_zero(self):
+        # 0 second result shouldnt blow up
         board = Board(9, 9, 10)
         board.generate_board(4, 4)
         board.reveal_check(4, 4)
@@ -48,6 +50,7 @@ class GameResultTests(unittest.TestCase):
 
 
 class GameScreenResultTests(unittest.TestCase):
+    # end-to-end: finishing a game should record exactly one result
     @classmethod
     def setUpClass(cls):
         cls.app = App((900, 600))
@@ -59,6 +62,7 @@ class GameScreenResultTests(unittest.TestCase):
         pygame.quit()
 
     def setUp(self):
+        # classic beginner game for each test
         self.game = self.app.GameScreen
         self.game.set_mode("Classic")
         self.game.set_preset("Beginner")
@@ -66,6 +70,7 @@ class GameScreenResultTests(unittest.TestCase):
         self.app.last_result = None
 
     def force_win(self):
+        # reveal every safe cell directly, bypassing normal click handling
         for row in self.game.board.board:
             for cell in row:
                 if not cell.mine:
@@ -77,6 +82,7 @@ class GameScreenResultTests(unittest.TestCase):
         self.assertIsNone(self.app.last_result)
 
     def test_win_records_result_once(self):
+        # update() is called every frame, but the result must only be built once
         self.game.start_game(4, 4)
         self.force_win()
         self.assertEqual(self.game.board.state, BoardState.WON)
@@ -116,6 +122,7 @@ class GameScreenResultTests(unittest.TestCase):
         self.assertIsNone(self.game.finished_ms)
 
     def test_timer_freezes_at_game_over(self):
+        # simulate 7 seconds having passed, then win
         self.game.start_game(4, 4)
         self.game.start_ms = pygame.time.get_ticks() - 7000
         self.force_win()
@@ -128,4 +135,5 @@ class GameScreenResultTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    # direct run support, same as the other test files
     unittest.main()

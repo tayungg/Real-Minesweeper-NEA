@@ -29,6 +29,7 @@ class GameScreen(Screen):
         self.hovered_cell = []
 
         if self.board_offset is None:
+            # default to centring the board in the window
             board_rect = pygame.Rect(0, 0, width * cell_size, height * cell_size)
             board_rect.center = app.screen.get_rect().center
             board_offset = board_rect.topleft
@@ -37,6 +38,7 @@ class GameScreen(Screen):
     def _load_images(self):
         # screens/ is one level below the project root, so go up twice
         asset_dir = Path(__file__).resolve().parent.parent / "assets"
+        # load all sprites then scale them to the current cell size
         images = {
             "blank": pygame.image.load(asset_dir / "blank.png"),
             "flag": pygame.image.load(asset_dir / "flag.png"),
@@ -51,6 +53,7 @@ class GameScreen(Screen):
 
 
     def cell_from_position(self, position):
+        # screen pixels -> grid coords, board.cell_at handles the bounds check
         x = (position[0] - self.board_offset[0]) // self.cell_size
         y = (position[1] - self.board_offset[1]) // self.cell_size
         return self.board.cell_at(x, y)
@@ -85,6 +88,7 @@ class GameScreen(Screen):
                 self.board.state = BoardState.PLAYING
 
     def update(self):
+        # hover preview, same idea as the real game screen
         self.hovered_cell = []
         if pygame.mouse.get_pressed()[0]:
             cell = self.cell_from_position(pygame.mouse.get_pos())
@@ -98,6 +102,7 @@ class GameScreen(Screen):
                         self.hovered_cell.append(neighbour_cell)
 
     def draw(self, surface):
+        # pick the right sprite per cell, then blit at its screen position
         for row in self.board.board:
             for cell in row:
                 if cell.revealed:
@@ -116,6 +121,7 @@ class GameScreen(Screen):
                 surface.blit(image, position)
 
         if self.board.state in (BoardState.LOST, BoardState.WON):
+            # win/lose banner like the real one
             won = (self.board.state == BoardState.WON)
             text = "won" if won else "loser"
             colour = "green" if won else "red"

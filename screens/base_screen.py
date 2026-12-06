@@ -1,3 +1,4 @@
+# base class every screen inherits from, mostly a shared interface
 class Screen:
     # base screen
 
@@ -17,10 +18,10 @@ class Screen:
         pass
 
     def handle_event(self, event):
-        pass
+        pass  # subclasses read input here
 
     def update(self):
-        pass
+        pass  # subclasses tick their own state here
 
     def draw(self, surface):
-        pass
+        pass  # subclasses paint themselves here

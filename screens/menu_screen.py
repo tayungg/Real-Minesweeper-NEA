@@ -1,3 +1,4 @@
+#menu_screen.py
 import pygame
 
 from screens.base_screen import Screen
@@ -5,6 +6,7 @@ from screens.button import Button
 
 
 class MenuScreen(Screen):
+    # title screen with start/settings/stats and the tiny window controls
     def __init__(self, app):
         super().__init__(app)
         self.title_font = pygame.font.Font(None, 72)
@@ -31,6 +33,7 @@ class MenuScreen(Screen):
         self.layout()
 
     def layout(self):
+        # centre the main button stack, shrink it if the window is narrow
         width, height = self.app.screen.get_size()
         button_width = min(360, max(140, width - 80))
         button_height = 64
@@ -54,12 +57,14 @@ class MenuScreen(Screen):
             bx += small_w + 8
 
     def handle_event(self, event):
+        # only clicks, and stop at the first button that handles it
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
             for button in self.window_buttons + self.buttons:
                 if button.handle_event(event):
                     break
 
     def draw(self, surface):
+        # NOTE: subtitle is a placeholder/joke string, swap it out later
         title = self.title_font.render("MINESWEEPER", True, "white")
         subtitle = self.font.render("aaaaaaaaaaaaa4325gq", True, "red")
         surface.blit(title, title.get_rect(center=self.title_center))

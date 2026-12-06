@@ -1,13 +1,17 @@
+# console testing.py
+# quick terminal harness: runs the solver over N generated boards and prints stats
 from board import Board, BoardState
 from generators import classic, no_guessing
 from config import GAMEMODES, PRESETS
 import csp_solver
 import time
 
+# running totals across all test games
 won = 0
 tries = 0
 total_time = 0
 
+# the prompts below expect the enum display names, e.g. "Classic" / "Beginner"
 tries = int(input("Number of test: "))
 gamemode = input("Game mode (Classic or No Guessing): ")
 difficulty = input("Difficulty (Beginner, Intermediate, Expert): ")
@@ -19,6 +23,7 @@ fps = 60
 delay = 1 / fps
 
 for _ in range(tries):
+    # generate around (0,0) then let the solver play it out
     board = generator(width, height, mine_count, 0, 0)
     start_time = time.time()
     board.autostart()
@@ -35,6 +40,7 @@ for _ in range(tries):
 
     if board.state == BoardState.WON:
         won += 1
+# summary at the end
 print(f"Games won: {won}/{tries}")
 print(f"Average time: {total_time / tries:.2f} seconds")
 

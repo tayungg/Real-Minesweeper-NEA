@@ -5,6 +5,7 @@ import unittest
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
+# headless pygame so tests run on CI / without a display
 import pygame
 
 from app import App
@@ -15,6 +16,7 @@ from config import GameMode
 class PracticeHistoryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # build one shared app/window for all tests in this class
         cls.app = App((900, 600))
         cls.app.settings.set("fullscreen", False)
         cls.app.apply_display()
@@ -24,6 +26,7 @@ class PracticeHistoryTests(unittest.TestCase):
         pygame.quit()
 
     def setUp(self):
+        # fresh practice game before each test
         self.game = self.app.GameScreen
         self.game.set_mode("Practice")
         self.game.set_preset("Beginner")
@@ -32,15 +35,18 @@ class PracticeHistoryTests(unittest.TestCase):
         self.app.last_result = None
 
     def hidden_safe_cell(self):
+        # any unrevealed non-mine cell, handy for making a move
         return next(cell for row in self.game.board.board for cell in row
                     if not cell.revealed and not cell.mine)
 
     def do_move(self, action):
+        # wraps an action in the same history bookkeeping the screen uses
         entry = self.game.prepare_history()
         action()
         self.game.commit_history(entry)
 
     def test_history_only_enabled_in_practice(self):
+        # practice allows undo...
         self.assertTrue(self.game.history_enabled())
 
         self.game.set_mode("Classic")
@@ -112,6 +118,7 @@ class PracticeHistoryTests(unittest.TestCase):
         self.assertEqual(self.game.last_action, "Redo is only available in Practice mode")
 
     def test_new_game_clears_history(self):
+        # a reset should wipe both stacks
         cell = self.hidden_safe_cell()
         self.do_move(lambda: self.game.board.reveal_check(cell.x, cell.y))
         self.assertEqual(len(self.game.undo_stack), 1)
@@ -131,6 +138,7 @@ class PracticeHistoryTests(unittest.TestCase):
         self.assertEqual(self.game.redo_stack, [])
 
     def test_undo_restores_elapsed_time(self):
+        # pretend the game has been running 5 seconds before the move
         cell = self.hidden_safe_cell()
         self.game.start_ms -= 5000
         self.do_move(lambda: self.game.board.reveal_check(cell.x, cell.y))
@@ -140,6 +148,16 @@ class PracticeHistoryTests(unittest.TestCase):
         self.assertGreaterEqual(elapsed, 4900)
         self.assertLess(elapsed, 6000)
 
+    def test_practice_results_are_not_tracked(self):
+        # practice is recreational, so the app shouldnt receive a result
+        mine = next(cell for row in self.game.board.board for cell in row if cell.mine)
+        self.do_move(lambda: self.game.board.reveal_check(mine.x, mine.y))
+        self.game.update()
+
+        self.assertIsNotNone(self.game.result)
+        self.assertIsNone(self.app.last_result)
+
 
 if __name__ == "__main__":
+    # direct run support, same as the other test files
     unittest.main()

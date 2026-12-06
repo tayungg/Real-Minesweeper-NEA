@@ -1,3 +1,5 @@
+-- sql.py
+-- schema for the account/statistics database, not wired up yet
 CREATE TABLE Account (
     AccountID INTEGER PRIMARY KEY AUTOINCREMENT,
     Username TEXT NOT NULL UNIQUE,
@@ -16,6 +18,7 @@ CREATE TABLE StatisticType (
 );
 
 CREATE TABLE UserStatistics (
+    -- one row per account/difficulty/stat combo, value is the actual number
     AccountID INTEGER NOT NULL,
     DifficultyID INTEGER NOT NULL,
     StatisticID INTEGER NOT NULL,
