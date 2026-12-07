@@ -8,7 +8,7 @@ expected files in assets/:
     face_smile.png, face_pressed.png, face_ooh.png,
     face_cool.png, face_dead.png                                (24x24)
     blank.png (hidden tile), 0.png (revealed, empty), 1.png ... 8.png, (16x16)
-    flag.png, mine.png, mine_end.png (the mine you hit), mine_cross.png (wrong flag)
+    flag.png, mine.png, mine_end.png (mine hit), mine_cross.png (wrong flag)
 """
 import pygame
 from pathlib import Path

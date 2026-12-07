@@ -2,7 +2,7 @@
 import pygame
 
 from screens.base_screen import Screen
-from screens.button import Button
+from screens.CommonObjects import Button, Slider
 
 
 class MenuScreen(Screen):
@@ -16,6 +16,9 @@ class MenuScreen(Screen):
         buttonbg = "white"
         textcolour = "black"
         selectcolour = "#303030"
+
+
+
         self.buttons = [
             Button(pygame.Rect(0, 0, 0, 0), "Start", self.font, self.app.go_to_game,
                    buttonbg, textcolour, selectcolour),
@@ -41,9 +44,12 @@ class MenuScreen(Screen):
         block_height = len(self.buttons) * button_height + (len(self.buttons) - 1) * gap
         x = (width - button_width) // 2
         y = max(height // 2 - block_height // 2 + 60, 300)
+
         for button in self.buttons:
             button.place(x, y, button_width, button_height)
             y += button_height + gap
+
+
 
         self.title_center = (width // 2, max(110, y - block_height - 150))
         self.subtitle_center = (width // 2, self.title_center[1] + 62)
@@ -63,6 +69,7 @@ class MenuScreen(Screen):
                 if button.handle_event(event):
                     break
 
+
     def draw(self, surface):
         # NOTE: subtitle is a placeholder/joke string, swap it out later
         title = self.title_font.render("MINESWEEPER", True, "white")
@@ -74,3 +81,6 @@ class MenuScreen(Screen):
             button.draw(surface)
         for button in self.window_buttons:
             button.draw(surface)
+
+
+

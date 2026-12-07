@@ -7,7 +7,7 @@ from config import PRESETS, GAMEMODES, Difficulty, GameMode, TRACKED_GAME_MODES
 from csp_solver import find_move, make_move
 from results import build_result
 from screens.base_screen import Screen
-from screens.button import Button
+from screens.CommonObjects import Button
 
 
 class GameScreen(Screen):

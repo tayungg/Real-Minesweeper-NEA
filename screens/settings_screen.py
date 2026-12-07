@@ -1,7 +1,7 @@
 import pygame
 
 from screens.base_screen import Screen
-from screens.button import Button
+from screens.CommonObjects import Button
 from settings import SCHEMA
 
 BG = "#1A1A1A"

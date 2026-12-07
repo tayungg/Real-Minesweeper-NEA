@@ -1,22 +1,23 @@
 # board.py
-# core minesweeper logic. no pygame in here so it can run headless for tests
+# core minesweeper logic (no gui)
 import random
 from enum import Enum, auto
 
 
 class BoardState(Enum):
-    # current status of the game, screens/renderer check this
+    # current status of the game that screen/renderer checks
     PLAYING = auto()
     WON = auto()
     LOST = auto()
 
 
 class Cell:
-    # minesweeper cell/tile. dependencies = board class
+    # minesweeper cell/tile. dependencies = board class.
+    #optimisation
     __slots__ = ("x", "y", "number", "mine", "revealed", "flagged")
 
     def __init__(self, x, y):
-        # coords kept as ints so hit-testing maths stays clean
+        # coords kept as ints for hit-testing maths 
         self.x = int(x)
         self.y = int(y)
         self.number = 0  # adjacent mine count, 0 = empty tile
